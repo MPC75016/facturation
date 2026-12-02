@@ -428,6 +428,8 @@ $('#main').addEventListener('change',async e=>{const t=e.target;
   if(t.id==='st'){filt.st=t.value;render()}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
   else if(t.id==='fm'&&t.value){FM=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
+  else if(t.dataset.icom!==undefined){const id=t.dataset.icom;S.interv[id]={...suiviI(id),com:t.value.trim(),comPar:USER?.email,comLe:TODAY};save();render();toast('Commentaire enregistré')}
+  else if(t.dataset.fcom!==undefined){const k=t.dataset.fcom+':'+FM;S.fmois[k]={...(S.fmois[k]||{}),com:t.value.trim()};save();render();toast('Commentaire enregistré')}
   else if(t.dataset.fnum){const k=t.dataset.fnum+':'+FM;S.fmois[k]={...(S.fmois[k]||{}),num:t.value.trim()};save();render()}else if(t.id==='g'){filt.g=t.value;render()}
   else if(t.dataset.rg){const r=S.params.regles[t.dataset.rg]=S.params.regles[t.dataset.rg]||{jours:30,fdm:false,jour:0};r[t.dataset.k]=t.type==='checkbox'?t.checked:num(t.value);save();render();toast('Règle mise à jour')}
   else if(t.id==='file'&&t.files[0]){const file=t.files[0];$('#impRes').innerHTML='<p class="mut">Lecture du fichier…</p>';
@@ -468,13 +470,14 @@ V.afacturer=()=>{
     if(fI==='toutes')return true;if(fI==='facturee'||fI==='non_facturable'||fI==='tarif_demande'||fI==='a_facturer')return s===fI;
     if(s==='facturee'||s==='non_facturable')return false;if(fI==='actives')return true;
     return {pret:'Prête à facturer',valid:'Attend la validation direction',nontraite:'Pas encore traitée',futur:'À venir'}[fI]===e}).sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
-  return head+`<p class="mut">${L.length} intervention${L.length>1?'s':''}${nv?` · ${nv} fiche(s) vide(s) masquée(s)`:''}</p>`+(L.length?`<table class="stack"><thead><tr><th></th><th>Date</th><th>Client</th><th>Prestation</th><th>Heures</th><th>Notion</th><th>Suivi facturation</th><th></th></tr></thead><tbody>${L.map(it=>{
+  return head+`<p class="mut">${L.length} intervention${L.length>1?'s':''}${nv?` · ${nv} fiche(s) vide(s) masquée(s)`:''}</p>`+(L.length?`<table class="stack"><thead><tr><th></th><th>Date</th><th>Client</th><th>Prestation</th><th>Heures</th><th>Notion</th><th>Suivi facturation</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(it=>{
     const s=suiviI(it.id),e=etatN(it),h=heures(it),cand=candidats(it);
     return `<tr><td><input type="checkbox" data-sel="${esc(it.id)}" ${SEL.has(it.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner"></td><td>${it.date?fr(it.date):'<span class="mut">sans date</span>'}</td><td><b>${esc(it.clients.join(' / ')||'Client non renseigné')}</b></td>
     <td>${esc(it.presta)}${it.types.length?`<br><span class="mut">${esc(it.types.join(', '))}</span>`:''}${it.description?`<br><span class="mut">${esc(it.description.slice(0,140))}${it.description.length>140?'…':''}</span>`:''}</td>
     <td>${h?esc(h.t):'<span class="mut">horaires à préciser</span>'}${it.agents&&!(h&&/agents/.test(h.t))?`<br><span class="mut">${esc(it.agents)} agent(s)</span>`:''}</td>
     <td><span class="tag ${e[1]}">${esc(e[0])}</span></td>
     <td><b>${esc(IST[s.statut])}</b>${s.statut==='tarif_demande'&&s.demandeLe?`<br><span class="mut">le ${fr(s.demandeLe)}</span>`:''}${s.montant?`<br><span class="mut">${eur(num(s.montant))} HT</span>`:''}${s.numFacture?`<br><span class="mut">n° ${esc(s.numFacture)}</span>`:''}${s.note?`<br><span class="mut">${esc(s.note)}</span>`:''}${cand.length&&s.statut!=='facturee'?`<br><span class="mut">Facture EBP possible : ${cand.map(f=>esc(f.num)+' du '+fr(f.date)).join(', ')}</span>`:''}</td>
+    <td><textarea data-icom="${esc(it.id)}" rows="3" placeholder="Ajouter un commentaire" style="min-height:64px;min-width:170px;font-size:14px">${esc(s.com||'')}</textarea>${s.comPar?`<br><span class="mut" style="font-size:13px">${esc(s.comPar.split('@')[0])}, ${fr(s.comLe)}</span>`:''}</td>
     <td style="white-space:nowrap">${s.statut!=='facturee'&&s.statut!=='non_facturable'?`<button class="btn s" data-dt="${esc(it.id)}">Demander le tarif</button> <button class="btn s p" data-ff="${esc(it.id)}">Facture faite</button><br><button class="btn s" data-tc="${esc(it.id)}" style="margin-top:4px">Saisir le tarif</button> <button class="btn s" data-nf="${esc(it.id)}" style="margin-top:4px">Non facturable</button>`:`<button class="btn s" data-ro="${esc(it.id)}">Rouvrir</button>`}
     ${/^https:\/\//.test(it.url)?`<br><a class="mut" href="${esc(it.url)}" target="_blank" rel="noopener">Ouvrir dans Notion</a>`:''}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Rien dans cette catégorie.</div>');
 };
@@ -542,10 +545,11 @@ V.forfaits=()=>{
    <button class="btn p" id="addFo">Nouveau forfait</button>${sug?`<button class="btn" id="sugFo">Créer ${sug} forfait(s) depuis les factures EBP</button>`:''}</div>
    <h2 style="text-transform:none">${esc(moisTxt(FM))} : ${env} / ${L.length} facture${L.length>1?'s':''} envoyée${L.length>1?'s':''}</h2>
    <p class="mut">Total des forfaits du mois : ${eur(tot)} HT. La facture EBP est retrouvée automatiquement à l'import (n° en FF, même client, même mois, même montant HT) ; cochez « Envoyée » quand elle est partie depuis ${esc(FROM)}.</p>
-   ${L.length?`<table class="stack"><thead><tr><th>Envoyée</th><th>Client</th><th>Désignation</th><th class="n">Montant HT</th><th>Facture EBP</th><th></th></tr></thead><tbody>${L.map(({fo,m,e})=>{const n=m.num||e[0]?.num||'';
+   ${L.length?`<table class="stack"><thead><tr><th>Envoyée</th><th>Client</th><th>Désignation</th><th class="n">Montant HT</th><th>Facture EBP</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(({fo,m,e})=>{const n=m.num||e[0]?.num||'';
     return `<tr><td><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-env="${esc(fo.id)}" ${m.envoyee?'checked':''} style="width:24px;height:24px;min-height:auto"><span class="mut">${m.envoyee?`le ${fr(m.envoyeeLe)}${m.par?' · '+esc(m.par.split('@')[0]):''}`:'non'}</span></label></td>
     <td><b>${esc(fo.client)}</b><br><span class="mut">${esc(clientDe(fo.client)?.groupe||'')}</span></td><td>${esc(fo.designation)}${fo.jour?`<br><span class="mut">facturé le ${fo.jour===31?'dernier jour':esc(fo.jour)} du mois</span>`:''}</td><td class="n">${eur(num(fo.ht))}</td>
     <td><input data-fnum="${esc(fo.id)}" value="${esc(n)}" placeholder="N° FF…" style="width:150px">${!m.num&&e[0]?'<br><span class="mut">trouvée dans l\'import EBP</span>':''}${!n&&FM<TODAY.slice(0,7)?'<br><span style="color:var(--coral);font-size:14px">pas de facture trouvée</span>':''}</td>
+    <td><textarea data-fcom="${esc(fo.id)}" rows="2" placeholder="Commentaire du mois" style="min-height:52px;min-width:170px;font-size:14px">${esc(m.com||'')}</textarea></td>
     <td><button class="btn s" data-editfo="${esc(fo.id)}">Modifier</button></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Aucun forfait pour ce mois. Ajoutez-en un, ou créez-les depuis vos factures EBP en FF.</div>'}
    ${S.forfaits.filter(fo=>fo.actif===false).length?`<p class="mut" style="margin-top:16px">${S.forfaits.filter(fo=>fo.actif===false).length} forfait(s) arrêté(s) masqué(s) : ${S.forfaits.filter(fo=>fo.actif===false).map(fo=>`<button class="lnk" data-editfo="${esc(fo.id)}">${esc(fo.client)}</button>`).join(' ')}</p>`:''}`;
 };
