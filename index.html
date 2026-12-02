@@ -73,6 +73,11 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 #lock.off{display:none}body.locked>header,body.locked>nav,body.locked>main{visibility:hidden}
 .lbox{background:var(--bg);border-radius:16px;padding:28px;width:min(420px,100%);display:grid;gap:12px}
 .lbox h1{font-size:32px}.lbox input{width:100%}.lbox p{margin:0}#lockErr{color:var(--coral);font-weight:600;min-height:1.2em}
+#print{display:none}
+@media print{@page{size:A4;margin:14mm 12mm}body{background:#fff!important;color:#000!important;font-size:11pt}header,nav,main,#dlg,.toast,#lock{display:none!important}#print{display:block!important}
+ #print h1{font-size:20pt;margin:0 0 2mm;color:#00463c}#print .meta{font-size:10pt;color:#444;margin-bottom:5mm}#print .tot{display:flex;gap:10mm;margin:0 0 6mm;font-size:11pt}#print .tot b{font-size:14pt;display:block;color:#00463c}
+ #print h2{font-size:12.5pt;margin:6mm 0 2mm;color:#00463c;break-after:avoid}#print table{width:100%;border-collapse:collapse;font-size:9.5pt}#print th{border-bottom:1.5pt solid #00463c;text-align:left;padding:1.5mm;color:#000}
+ #print td{border-bottom:.5pt solid #ccc;padding:1.5mm;vertical-align:top}#print tr{break-inside:avoid}#print .n{text-align:right;white-space:nowrap}#print .st td{font-weight:700;border-bottom:1pt solid #00463c}#print .late h2{color:#c0392b}#print .foot{margin-top:6mm;font-size:8.5pt;color:#555}}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.form .two{grid-template-columns:minmax(0,1fr)}.ag{grid-template-columns:80px minmax(0,1fr) 90px}}
@@ -96,6 +101,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 </nav>
 <main class="band" id="main"></main>
 <div id="lock"><form id="lockF" class="lbox"><h1>Encaissements</h1><p id="lockMsg"></p><div id="lockFields"></div><p id="lockErr" role="alert"></p><button class="btn p" id="lockBtn"></button><div id="lockLinks" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"></div></form></div>
+<div id="print"></div>
 <div id="dlg" role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
 <div class="toast" id="toast"></div>
 
@@ -226,7 +232,7 @@ V.tableau=()=>{
   const bl=Object.entries(SUIVI).filter(([,x])=>x.b).map(([k,x])=>{const L=o.filter(f=>f.suivi===k);return{l:x.l,n:L.length,v:somme(L)}}).filter(x=>x.n);
   return `<div class="grid2"><section><h2>Ancienneté des factures</h2><p class="mut">Restant dû selon l'âge de la facture ; la partie claire est bloquée.</p>
    <div class="aging">${rows.map(r=>`<div class="ag"><span>${esc(r.l)}</span><span style="display:flex"><i style="width:${(r.v-r.b)/mx*100}%;border-radius:4px 0 0 4px"></i><i style="width:${r.b/mx*100}%;background:#ffd36b;border-radius:0 4px 4px 0"></i></span><span class="n">${eur0(r.v)}</span></div>`).join('')}</div>
-   <h2 style="margin-top:28px">Prévisionnel par mois</h2><p class="mut">Le retard non bloqué est compté sur le mois en cours.</p>
+   <h2 style="margin-top:28px">Prévisionnel par mois</h2><p class="mut">Le retard non bloqué est compté sur le mois en cours.</p><div class="tools"><button class="btn p" id="pdfPrev">PDF des règlements prévus</button><button class="btn" id="xlsEA">Fichier Excel « Factures en attente de règlement »</button></div>
    <table><thead><tr><th>Mois</th><th class="n">Attendu</th><th class="n">dont dates saisies</th></tr></thead><tbody>${mois.map(m=>`<tr><td>${esc(m.l)}</td><td class="n"><b>${eur(m.v)}</b></td><td class="n">${eur(m.m)}</td></tr>`).join('')}</tbody></table>
    ${bl.length?`<h2 style="margin-top:28px">Factures bloquées</h2><p class="mut">Exclues du prévisionnel et des relances automatiques.</p><table><tbody>${bl.map(x=>`<tr><td>${esc(x.l)} <span class="mut">(${x.n})</span></td><td class="n">${eur(x.v)}</td></tr>`).join('')}</tbody></table>`:''}</section>
    <section><h2>Par groupe de clients</h2><p class="mut">Restant dû, part en retard sur la date prévue et part bloquée.</p>
@@ -242,22 +248,24 @@ V.factures=()=>{
   return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, observation" value="${esc(filt.q)}">
    <select id="st">${[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']].map(([v,l])=>`<option value="${v}" ${filt.st===v?'selected':''}>${l}</option>`).join('')}</select>
    <select id="g"><option value="">Tous les groupes</option>${groupes().map(g=>`<option ${filt.g===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
-   <button class="btn p" id="addF">Nouvelle facture</button></div>
+   <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier Excel « Factures en attente »</button></div>
    <p class="mut">${L.length} ligne${L.length>1?'s':''} · ${eur(somme(L))}. « Prévu le » vient de la date saisie ou importée ; sinon de l'habitude de paiement du client (mention « habitude ») ; sinon de la règle du groupe (« règle »). <button class="lnk" id="expF">Exporter cette liste (Excel)</button></p>
    ${L.length?`<table class="stack"><thead><tr><th>N°</th><th>Client</th><th>Date</th><th class="n">Reste dû</th><th>Prévu le</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
    ${L.map(f=>{const st=statut(f),c=client(f.clientId);return `<tr><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}<br><span class="mut">${diff(TODAY,f.date)} j</span></td><td class="n"><b>${eur(reste(f))}</b>${paye(f)>0.005&&!f.promesse?`<br><span class="mut">sur ${eur(num(f.ttc))}</span>`:''}</td>
    <td>${st==='Payée'||bloque(f)?'':fr(prevu(f))+(f.prevu?'':' <span class="mut">'+srcPrev(f)+'</span>')}</td><td><span class="tag ${tagCls[st]}">${st}</span>${f.suivi?`<br><span class="mut">${esc(SUIVI[f.suivi]?.l)}</span>`:''}</td><td class="mut">${esc(f.obs)}${f.relances?.length?`${f.obs?'<br>':''}${f.relances.length} relance(s) depuis l'appli`:''}</td>
-   <td style="white-space:nowrap">${st!=='Payée'&&!f.promesse?`<button class="btn s p" data-pay="${f.id}">Encaisser</button> `:''}<button class="btn s" data-edit="${f.id}">Modifier</button></td></tr>`}).join('')}</tbody></table>`:`<div class="empty">Aucune facture ne correspond.</div>`}`;
+   <td style="white-space:nowrap">${st!=='Payée'&&!f.promesse?`<button class="btn s p" data-pay="${f.id}">Encaisser</button> `:''}<button class="btn s" data-edit="${f.id}">Modifier</button>${f.promesse?'':`<br><button class="btn s" data-sendf="${f.id}" style="margin-top:4px">Envoyer au client</button>`}${f.envois?.length?`<br><span class="mut" style="font-size:13px">envoyée le ${fr(f.envois[f.envois.length-1].le)}</span>`:''}</td></tr>`}).join('')}</tbody></table>`:`<div class="empty">Aucune facture ne correspond.</div>`}`;
 };
 V.relances=()=>{
   const L=ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).sort((a,b)=>a.date<b.date?-1:1);
   if(!L.length)return `<div class="empty"><h2>Aucune relance à faire</h2><p>Aucune facture non bloquée n'a dépassé sa date de paiement prévue.</p></div>`;
   const byC={};L.forEach(f=>(byC[f.clientId]=byC[f.clientId]||[]).push(f));
-  return `<p class="mut">Factures dont la date prévue est dépassée, hors factures bloquées. Niveau conseillé selon le retard sur la date prévue : amiable jusqu'à 14 jours, 2e relance de 15 à 29 jours, mise en demeure à partir de 30 jours. L'e-mail est préparé ; c'est vous qui l'envoyez depuis ${esc(FROM)}.</p>`+
+  const nSel=L.filter(f=>RSEL.has(f.id)).length;
+  return `<div class="tools"><button class="btn p" id="pdfRel">${nSel?`PDF des ${nSel} facture(s) sélectionnée(s)`:'PDF de toutes les relances'}</button><button class="btn" id="relAll">Tout sélectionner</button>${nSel?'<button class="btn" id="relNone">Tout désélectionner</button>':''}<span class="mut">${L.length} facture(s) à relancer</span></div><p class="mut">Factures dont la date prévue est dépassée, hors factures bloquées. Niveau conseillé selon le retard sur la date prévue : amiable jusqu'à 14 jours, 2e relance de 15 à 29 jours, mise en demeure à partir de 30 jours. L'e-mail est préparé ; c'est vous qui l'envoyez depuis ${esc(FROM)}.</p>`+
    Object.entries(byC).sort((a,b)=>somme(b[1])-somme(a[1])).map(([cid,fs])=>{const c=client(cid),j=Math.max(...fs.map(f=>diff(TODAY,prevu(f)))),dern=fs.flatMap(f=>f.relances||[]).sort((a,b)=>a.date<b.date?1:-1)[0];
     return `<div class="card"><div class="tools" style="justify-content:space-between;margin:0"><div><h3>${esc(c.nom)}</h3><span class="mut">${esc(c.groupe)} · ${esc(c.email||'e-mail à renseigner')}${dern?` · dernière : ${esc(NIV[dern.niveau])} le ${fr(dern.date)}`:''}</span></div>
     <div><b style="color:var(--coral)">${eur(somme(fs))}</b> <button class="btn s p" data-mail="${esc(cid)}">${esc(NIV[niveau(j)])}</button></div></div>
-    <table class="stack" style="margin-top:10px"><thead><tr><th>N°</th><th>Date facture</th><th>Prévu le</th><th>Retard</th><th class="n">Reste dû</th><th>Observations</th></tr></thead><tbody>${fs.map(f=>`<tr><td>${esc(f.num)}</td><td>${fr(f.date)}</td><td>${fr(prevu(f))}</td><td>${diff(TODAY,prevu(f))} j</td><td class="n">${eur(reste(f))}</td><td class="mut">${esc(f.obs)}</td></tr>`).join('')}</tbody></table></div>`}).join('');
+    <label class="mut" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-rcli="${esc(cid)}" ${fs.every(f=>RSEL.has(f.id))?'checked':''} style="min-height:auto"> Sélectionner toutes les factures de ce client</label>
+    <table class="stack" style="margin-top:6px"><thead><tr><th></th><th>N°</th><th>Date facture</th><th>Prévu le</th><th>Retard</th><th class="n">Reste dû</th><th>Observations</th></tr></thead><tbody>${fs.map(f=>`<tr><td><input type="checkbox" data-rsel="${esc(f.id)}" ${RSEL.has(f.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner"></td><td>${esc(f.num)}</td><td>${fr(f.date)}</td><td>${fr(prevu(f))}</td><td>${diff(TODAY,prevu(f))} j</td><td class="n">${eur(reste(f))}</td><td class="mut">${esc(f.obs)}</td></tr>`).join('')}</tbody></table></div>`}).join('');
 };
 V.clients=()=>`<h2>Règles de paiement par groupe</h2>
  <p class="mut">Elles donnent la date prévue des factures sans date saisie. Exemple : « 45 j fin de mois puis le 1er du mois » donne, pour une facture du 15/10, un paiement le 01/12. Valeurs de départ tirées de votre fichier du 03/11/2026 : à ajuster.</p>
@@ -280,6 +288,7 @@ V.import=()=>`<h2>Importer le fichier EBP « Factures en attente de règlement �
  <div id="impRes"></div>
  <p class="mut">Le fichier est lu dans votre navigateur ; seules les factures sont enregistrées dans la base partagée, visible uniquement par Marwa, Mohamed et Seny.</p>`;
 V.reglages=()=>`<h2>Compte</h2><p>Connecté(e) : <b>${esc(USER?.email||'')}</b></p><div class="tools"><button class="btn" id="logout">Se déconnecter</button></div>
+ <h2 style="margin-top:28px">Envoi des e-mails</h2><p class="mut">Les factures et relances partent de ${esc(FROM)}. La boîte se relie une seule fois dans Supabase (secrets SMTP_USER et SMTP_PASS).</p>
  <h2 style="margin-top:28px">Responsable (demandes de tarif)</h2><div class="tools"><input id="resp" type="email" placeholder="adresse@madyproclean.com" value="${esc(S.params.responsable||'')}" style="min-width:280px"><button class="btn" id="saveResp">Enregistrer</button></div>
  <h2 style="margin-top:28px">Signature des e-mails de relance</h2><textarea id="sig" style="min-height:110px">${esc(S.params.signature)}</textarea>
  <div class="tools" style="margin-top:10px"><button class="btn" id="saveSig">Enregistrer la signature</button></div>
@@ -337,10 +346,12 @@ function mail(cid){
    `Madame, Monsieur,\n\nMalgré nos relances, les factures suivantes demeurent impayées :\n${lignes}\n\nTotal restant dû : ${eur(tot)}.\n\nNous vous mettons en demeure de régler cette somme sous 8 jours à compter de la réception du présent courrier. À défaut, nous nous réservons le droit d'engager toute procédure de recouvrement. Conformément à l'article L441-10 du Code de commerce, des pénalités de retard ainsi qu'une indemnité forfaitaire de 40 € pour frais de recouvrement sont exigibles.\n\nVeuillez agréer, Madame, Monsieur, nos salutations distinguées.\n`][nv]+'\n'+S.params.signature;
   const href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent(obj)}&body=${encodeURIComponent(corps)}`;
   open(`<h3>${esc(NIV[nv])} – ${esc(c.nom)}</h3><p class="mut">De : ${esc(FROM)}<br>À : ${esc(c.email||'adresse à renseigner dans Clients')}<br>Objet : ${esc(obj)}</p><div class="mail">${esc(corps)}</div>
-   <div class="tools" style="margin-top:14px"><button class="btn" id="cpy">Copier le texte</button><a class="btn" href="${esc(href)}">Ouvrir dans la messagerie</a><button class="btn p" id="sent">Marquer comme envoyée</button><button class="btn" data-close>Fermer</button></div>
+   <div class="tools" style="margin-top:14px"><button class="btn" id="cpy">Copier le texte</button><button class="btn p" id="sendRel">Envoyer depuis facturation@</button><a class="btn" href="${esc(href)}">Ouvrir dans la messagerie</a><button class="btn" id="sent">Marquer comme envoyée</button><button class="btn" data-close>Fermer</button></div>
    <p class="mut">Envoyez depuis la boîte ${esc(FROM)}, comme vos factures. Pour la mise en demeure, un envoi en recommandé avec accusé de réception reste préférable.</p>`);
   $('#cpy').onclick=()=>{navigator.clipboard?.writeText(obj+'\n\n'+corps).then(()=>toast('Texte copié'),()=>toast('Copie refusée : sélectionnez le texte'))};
   $('#sent').onclick=()=>{fs.forEach(f=>{(f.relances=f.relances||[]).push({date:TODAY,niveau:nv});if(!f.suivi)f.suivi='relance'});save();close();render();toast('Relance notée')};
+  $('#sendRel').onclick=()=>formEnvoi({titre:NIV[nv]+' – '+c.nom,clientNom:c.nom,to:c.email,subject:obj,text:corps,type:'relance',ref:fs.map(f=>f.num).join(','),pdfOblig:false,
+    onSent:x=>fs.forEach(f=>{(f.relances=f.relances||[]).push({date:TODAY,niveau:nv,envoyeeA:x.to,par:x.par});if(!f.suivi)f.suivi='relance'})});
 }
 
 /* ---------- Lecture Excel (.xlsx) sans bibliothèque ---------- */
@@ -421,6 +432,128 @@ function exporter(){const q=norm(filt.q);
   const cell=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const n2=v=>String(r2(num(v))).replace('.',',');
   const rows=[['N° document','Date','Nom du client','Groupe','Total Net HT','Solde dû','Date prévisionnelle de règlement','Origine de la date','Statut','Observations']].concat(L.map(f=>{const c=client(f.clientId);return[f.promesse?'':f.num,fr(f.date),c.nom,c.groupe,f.ht?n2(f.ht):'',n2(reste(f)),bloque(f)?'':fr(prevu(f)),bloque(f)?'':f.prevu?'saisie':srcPrev(f),statut(f),f.obs||'']}));
   const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Factures en attente de reglement au ${fr(TODAY).replace(/\//g,'.')}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Fichier exporté')}
+const printDoc=(titre,meta,tot,corps)=>{$('#print').innerHTML=`<h1>${esc(titre)} – MADY PROCLEAN</h1><div class="meta">${meta?esc(meta)+' · ':''}édité le ${fr(TODAY)} par ${esc(USER?.email||'')}${S.params.dernierImport?` · dernier import EBP le ${fr(S.params.dernierImport)}`:''}</div>${tot?`<div class="tot">${tot}</div>`:''}${corps}`;
+  setTimeout(()=>{try{window.print()}catch(_){toast('Impression impossible dans ce navigateur')}},100)};
+const totBox=(v,l)=>`<div><b>${esc(v)}</b>${esc(l)}</div>`;
+let RSEL=new Set();
+function listeFactures(){const q=norm(filt.q);return S.factures.filter(f=>{const c=client(f.clientId),st=statut(f);if(filt.st==='ouvertes'&&st==='Payée')return false;if(filt.st&&filt.st!=='ouvertes'&&st!==filt.st)return false;if(filt.g&&c.groupe!==filt.g)return false;return !q||norm(f.num+' '+c.nom+' '+(f.obs||'')).includes(q)}).sort((a,b)=>prevu(a)<prevu(b)?-1:prevu(a)>prevu(b)?1:0)}
+function pdfFactures(){const L=listeFactures();const stl={ouvertes:'non soldées','':'toutes'}[filt.st]??filt.st;
+  printDoc('Factures',`Filtre : ${stl}${filt.g?' · '+filt.g:''}${filt.q?' · recherche « '+filt.q+' »':''}`,totBox(eur(somme(L)),`restant dû · ${L.length} facture(s)`)+totBox(eur(somme(L.filter(f=>!bloque(f)&&prevu(f)<TODAY))),'dont en retard'),
+   `<table><thead><tr><th>N°</th><th>Client</th><th>Groupe</th><th>Date</th><th class="n">Reste dû</th><th>Prévu le</th><th>Statut</th><th>Observations</th></tr></thead><tbody>${L.map(f=>{const c=client(f.clientId),st=statut(f);return `<tr><td>${esc(f.promesse?'Promesse':f.num)}</td><td>${esc(c.nom)}</td><td>${esc(c.groupe)}</td><td>${fr(f.date)}</td><td class="n">${eur(reste(f))}</td><td>${st==='Payée'||bloque(f)?'':fr(prevu(f))}</td><td>${esc(st)}${f.suivi?' – '+esc(SUIVI[f.suivi]?.l):''}</td><td>${esc(f.obs)}</td></tr>`}).join('')}<tr class="st"><td colspan="4">Total</td><td class="n">${eur(somme(L))}</td><td colspan="3"></td></tr></tbody></table>`)}
+function pdfRelances(){const all=ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY);const L=RSEL.size?all.filter(f=>RSEL.has(f.id)):all;
+  const byC={};L.forEach(f=>(byC[f.clientId]=byC[f.clientId]||[]).push(f));const ents=Object.entries(byC).sort((a,b)=>somme(b[1])-somme(a[1]));
+  printDoc('Relances à faire',RSEL.size?`${L.length} facture(s) sélectionnée(s)`:'Toutes les factures dont la date prévue est dépassée (hors bloquées)',totBox(eur(somme(L)),`à relancer · ${L.length} facture(s)`)+totBox(String(ents.length),'client(s)'),
+   ents.map(([cid,fs])=>{const c=client(cid),j=Math.max(...fs.map(f=>diff(TODAY,prevu(f)))),dern=fs.flatMap(f=>f.relances||[]).sort((a,b)=>a.date<b.date?1:-1)[0];
+    return `<section><h2>${esc(c.nom)} – ${eur(somme(fs))}</h2><div class="meta">${esc(c.groupe)} · ${esc(c.email||'e-mail à renseigner')} · niveau conseillé : ${esc(NIV[niveau(j)])}${dern?` · dernière relance : ${esc(NIV[dern.niveau])} le ${fr(dern.date)}`:''}</div>
+    <table><thead><tr><th>N°</th><th>Date facture</th><th>Prévu le</th><th>Retard</th><th class="n">Reste dû</th><th>Observations</th></tr></thead><tbody>${fs.map(f=>`<tr><td>${esc(f.num)}</td><td>${fr(f.date)}</td><td>${fr(prevu(f))}</td><td>${diff(TODAY,prevu(f))} j</td><td class="n">${eur(reste(f))}</td><td>${esc(f.obs)}</td></tr>`).join('')}</tbody></table></section>`}).join('')||'<p>Aucune relance.</p>')}
+function pdfInterv(){if(!INTERV){toast('Chargez d\'abord la liste depuis Notion');return}
+  const vis=[...document.querySelectorAll('[data-sel]')].map(x=>x.dataset.sel),ids=SEL.size?[...SEL]:vis,L=ids.map(ivById).filter(Boolean);
+  printDoc('Interventions en attente de facturation',(SEL.size?`${L.length} intervention(s) sélectionnée(s)`:'Liste affichée')+(INTERV_AT?` · lue dans Notion le ${new Date(INTERV_AT).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}`:''),totBox(String(L.length),'intervention(s)')+totBox(String(L.filter(it=>etatN(it)[0]==='Prête à facturer').length),'prêtes à facturer'),
+   `<table><thead><tr><th>Date</th><th>Client</th><th>Prestation</th><th>Heures</th><th>Notion</th><th>Suivi</th><th>Commentaires</th></tr></thead><tbody>${L.map(it=>{const s=suiviI(it.id),h=heures(it);return `<tr><td>${it.date?fr(it.date):''}</td><td>${esc(it.clients.join(' / '))}</td><td>${esc(it.presta)}${it.types.length?' ('+esc(it.types.join(', '))+')':''}${it.description?'<br>'+esc(it.description.slice(0,160)):''}</td><td>${h?esc(h.t):''}</td><td>${esc(etatN(it)[0])}</td><td>${esc(IST[s.statut])}${s.montant?' · '+eur(num(s.montant))+' HT':''}${s.numFacture?' · n° '+esc(s.numFacture):''}</td><td>${esc(s.com||'')}</td></tr>`}).join('')}</tbody></table>`)}
+function pdfForfaits(){const A=attribution(FM),L=actifs(FM).map(fo=>({fo,m:fmo(fo.id,FM),e:A[fo.id]})).sort((a,b)=>a.fo.client.localeCompare(b.fo.client)),env=L.filter(x=>x.m.envoyee);
+  printDoc('Forfaits du mois',moisTxt(FM),totBox(`${env.length} / ${L.length}`,'factures envoyées')+totBox(eur(L.reduce((a,x)=>a+num(x.fo.ht),0)),'total HT des forfaits')+totBox(String(L.length-env.length),'restent à envoyer'),
+   `<table><thead><tr><th>Envoyée</th><th>Client</th><th>Désignation</th><th class="n">Montant HT</th><th>Facture EBP</th><th>Commentaires</th></tr></thead><tbody>${L.map(({fo,m,e})=>`<tr><td>${m.envoyee?'✔ le '+fr(m.envoyeeLe):'☐ non'}</td><td>${esc(fo.client)}</td><td>${esc(fo.designation)}</td><td class="n">${eur(num(fo.ht))}</td><td>${esc(m.num||e?.num||'')}</td><td>${esc(m.com||'')}</td></tr>`).join('')}</tbody></table>`)}
+/* ---------- Envoi des e-mails depuis facturation@ ---------- */
+const lireB64=file=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(file)});
+function formEnvoi({titre,clientNom,to,subject,text,ref,type,onSent,pdfOblig}){
+  const c=clientNom?clientDe(clientNom):null;
+  open(`<h3>${esc(titre)}</h3><p class="mut">Envoi depuis ${esc(FROM)}. Une copie est gardée dans les « Messages envoyés » de cette boîte.</p><form class="form" id="fenv">
+   <label>À <span class="mut">(plusieurs adresses : séparez par une virgule)</span><input name="to" required value="${esc(to||'')}" placeholder="compta@client.fr"></label>
+   ${c?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="memo" ${c.email?'':'checked'} style="min-height:auto"> Enregistrer cette adresse pour ${esc(c.nom)}</label>`:''}
+   <label>Copie (Cc)<input name="cc" placeholder="facultatif"></label>
+   <label>Objet<input name="subject" required value="${esc(subject)}"></label>
+   <label>Message<textarea name="text" required style="min-height:200px">${esc(text)}</textarea></label>
+   <label>Facture(s) en PDF ${pdfOblig?'':'<span class="mut">(facultatif)</span>'}<input type="file" name="pdf" accept="application/pdf,.pdf" multiple ${pdfOblig?'required':''}></label>
+   <p id="envErr" style="color:var(--coral);font-weight:600"></p>
+   <div class="tools"><button class="btn p" id="envOk">Envoyer</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
+  $('#fenv').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),err=$('#envErr'),btn=$('#envOk');
+    if(!navigator.onLine){err.textContent='Pas de connexion internet : l\'e-mail n\'est pas parti.';return}
+    const files=[...e.target.pdf.files];if(files.some(f=>f.size>8*1024*1024)){err.textContent='Un PDF dépasse 8 Mo.';return}
+    btn.disabled=true;btn.textContent='Envoi en cours…';err.textContent='';
+    try{const attachments=await Promise.all(files.map(async f=>({name:f.name,base64:await lireB64(f)})));
+      const to=String(fd.get('to')).trim();
+      const{data,error}=await SB.functions.invoke('envoi-email',{body:{to,cc:fd.get('cc'),subject:fd.get('subject'),text:fd.get('text'),attachments,type,ref}});
+      if(error){let b={};try{b=await error.context.json()}catch(_){}throw Object.assign(new Error(b.error||error.message),{code:b.code})}
+      if(c&&fd.get('memo')){c.email=to.split(/[,;\s]+/)[0]}
+      onSent&&onSent({to,le:TODAY,par:USER?.email,pieces:files.map(f=>f.name)});save();close();render();toast('E-mail envoyé à '+to);
+    }catch(x){btn.disabled=false;btn.textContent='Envoyer';
+      err.textContent=x.code==='no_smtp'?'La boîte facturation@ n\'est pas encore reliée à l\'appli (voir Réglages). L\'e-mail n\'est pas parti.':x.code==='auth'?'Google refuse la connexion de facturation@ : le mot de passe d\'application est à vérifier. L\'e-mail n\'est pas parti.':x.code==='bad_to'?'Adresse e-mail invalide.':'L\'e-mail n\'est pas parti : '+x.message}};
+}
+const corpsFacture=(num,date,ttc,extra)=>`Bonjour,\n\nVeuillez trouver ci-joint notre facture n° ${num}${date?' du '+fr(date):''}${ttc?' d\'un montant de '+eur(ttc)+' TTC':''}${extra?' '+extra:''}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`;
+function envoyerFacture(f){const c=client(f.clientId);
+  formEnvoi({titre:'Envoyer la facture '+f.num,clientNom:c.nom,to:c.email,subject:`Facture n° ${f.num} – MADY PROCLEAN`,text:corpsFacture(f.num,f.date,num(f.ttc)),type:'facture',ref:f.num,pdfOblig:true,
+    onSent:x=>{f.envois=(f.envois||[]).concat(x)}})}
+function envoyerForfait(fo){const m=fmo(fo.id,FM),A=attribution(FM),n=m.num||A[fo.id]?.num||'',c=clientDe(fo.client),f=A[fo.id];
+  formEnvoi({titre:'Envoyer la facture du forfait – '+fo.client,clientNom:fo.client,to:c?.email||'',subject:`Facture n° ${n||'…'} – MADY PROCLEAN – ${moisTxt(FM)}`,text:corpsFacture(n||'…',f?.date,f?num(f.ttc):0,`correspondant à la prestation de ${fo.designation.toLowerCase()} – ${moisTxt(FM)}`),type:'forfait',ref:n,pdfOblig:true,
+    onSent:x=>{const k=fo.id+':'+FM;S.fmois[k]={...(S.fmois[k]||{}),num:n||S.fmois[k]?.num||'',envoyee:true,envoyeeLe:TODAY,par:USER?.email,envoiA:x.to}}})}
+/* ---------- Fichier Excel « Factures en attente de règlement » ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const[name,str]of files){const n=enc.encode(name),d=enc.encode(str),c=crc32(d);
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint32(14,c,true);lh.setUint32(18,d.length,true);lh.setUint32(22,d.length,true);lh.setUint16(26,n.length,true);
+    parts.push(new Uint8Array(lh.buffer),n,d);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint32(16,c,true);ch.setUint32(20,d.length,true);ch.setUint32(24,d.length,true);ch.setUint16(28,n.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),n);off+=30+n.length+d.length}
+  const cdLen=cd.reduce((a,x)=>a+x.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cdLen,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const xe=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const serial=s=>{const[y,m,d]=s.split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
+function fichierEnAttente(){
+  const L=ouvertes().concat(S.factures.filter(f=>f.promesse&&reste(f)>0.005)),avec=L.filter(f=>!bloque(f)),sans=L.filter(f=>bloque(f));
+  avec.sort((a,b)=>prevu(a)<prevu(b)?-1:prevu(a)>prevu(b)?1:client(a.clientId).nom.localeCompare(client(b.clientId).nom)||(a.date<b.date?-1:1));
+  sans.sort((a,b)=>client(a.clientId).nom.localeCompare(client(b.clientId).nom)||((a.date||'')<(b.date||'')?-1:1));
+  const COL='ABCDEFGH',rows=[];let r=1;
+  const cell=(c,v,s,t)=>{const ref=COL[c]+r;if(v===''||v==null)return `<c r="${ref}" s="${s}"/>`;if(t==='f')return `<c r="${ref}" s="${s}"><f>${xe(v[0])}</f><v>${r2(v[1])}</v></c>`;if(typeof v==='number')return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`};
+  const push=cells=>{rows.push(`<row r="${r}">${cells.join('')}</row>`);r++};
+  push(['N° document','Date','Nom du client','Total Net HT','Solde dû','Date prévisionnelle de règlement','Groupe','Observations / Commentaires'].map((v,i)=>cell(i,v,1)));
+  const ligne=(f,avecDate)=>{const c=client(f.clientId);push([cell(0,f.promesse?'':f.num,2),cell(1,f.promesse||!f.date?'':serial(f.date),3),cell(2,c.nom,2),cell(3,f.promesse||!num(f.ht)?'':r2(num(f.ht)),4),cell(4,reste(f),4),cell(5,avecDate?serial(prevu(f)):'',3),cell(6,c.groupe,2),cell(7,f.obs||(f.suivi&&SUIVI[f.suivi]?.b?SUIVI[f.suivi].l:''),2)])};
+  let i=0;while(i<avec.length){const d=prevu(avec[i]),deb=r;let tot=0;while(i<avec.length&&prevu(avec[i])===d){ligne(avec[i],true);tot+=reste(avec[i]);i++}
+    push([cell(0,'',2),cell(1,'',2),cell(2,'',2),cell(3,'',2),cell(4,[`SUBTOTAL(9,E${deb}:E${r-1})`,tot],4,'f'),cell(5,'Total '+fr(d),5),cell(6,'',2),cell(7,'',2)])}
+  sans.forEach(f=>ligne(f,false));
+  const last=r-1,totG=somme(L);
+  push([cell(4,[`SUBTOTAL(9,E2:E${last})`,totG],6,'f'),cell(5,'Total général',7)]);
+  const widths=[19.6,14.4,47,19,15.4,31.7,30,64.9];
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr filterMode="false"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15.6"/><cols>${widths.map((w,j)=>`<col min="${j+1}" max="${j+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><autoFilter ref="A1:H${last}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00\\ [$€-40C]"/></numFmts><fonts count="2"><font><sz val="12"/><name val="Aptos"/><family val="2"/></font><font><b/><sz val="12"/><name val="Aptos"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="165" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const blob=zipStore([
+    ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Feuil1" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Feuil1!$A$1:$H$'+last+'</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+    ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]]);
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Factures en attente de règlement au ${fr(TODAY).replace(/\//g,'.').replace(/\.(\d{2})(\d{2})$/,'.$2')}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);
+  journal('fichier en attente créé',{factures:L.length,total:totG});toast(`Fichier créé : ${L.length} lignes, ${eur(totG)}`)}
+function formPdf(){
+  open(`<h3>PDF des règlements prévus</h3><form class="form" id="fpdf">
+   <div class="two"><label>Du<input type="date" name="du" required value="${TODAY}"></label><label>Au<input type="date" name="au" required value="${addDays(TODAY,30)}"></label></div>
+   <label>Regrouper par<select name="par"><option value="semaine">Semaine</option><option value="jour">Jour</option><option value="groupe">Groupe de clients</option><option value="client">Client</option></select></label>
+   <label>Groupe de clients<select name="g"><option value="">Tous</option>${groupes().map(g=>`<option>${esc(g)}</option>`).join('')}</select></label>
+   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="retard" checked style="min-height:auto"> Ajouter en tête les règlements déjà en retard (date prévue dépassée)</label>
+   <p class="mut">Les factures bloquées (litige, rejet, recouvrement…) ne figurent pas dans le document. Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».</p>
+   <div class="tools"><button class="btn p">Créer le PDF</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
+  $('#fpdf').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(d.au<d.du){toast('La date de fin est avant la date de début');return}close();pdfPrev(d)};
+}
+function pdfPrev({du,au,par,g,retard}){
+  const base=attendues().filter(f=>!g||client(f.clientId).groupe===g).map(f=>({f,p:prevu(f),c:client(f.clientId)}));
+  const late=retard?base.filter(x=>x.p<TODAY).sort((a,b)=>a.p<b.p?-1:1):[];
+  const L=base.filter(x=>x.p>=du&&x.p<=au&&x.p>=TODAY).sort((a,b)=>a.p<b.p?-1:a.p>b.p?1:a.c.nom.localeCompare(b.c.nom));
+  const lundi=s=>{const d=D(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)};
+  const kOf=x=>par==='jour'?x.p:par==='semaine'?lundi(x.p):par==='groupe'?(x.c.groupe||'Autres'):x.c.nom;
+  const titre=k=>par==='jour'?D(k).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):par==='semaine'?`Semaine du ${fr(k)} au ${fr(addDays(k,6))}`:k;
+  const grp={};L.forEach(x=>(grp[kOf(x)]=grp[kOf(x)]||[]).push(x));
+  const keys=Object.keys(grp).sort((a,b)=>par==='semaine'||par==='jour'?(a<b?-1:1):somme(grp[b].map(x=>x.f))-somme(grp[a].map(x=>x.f)));
+  const ligne=x=>`<tr><td>${fr(x.p)}</td><td>${esc(x.c.nom)}</td><td>${esc(x.c.groupe)}</td><td>${esc(x.f.promesse?'Promesse':x.f.num)}</td><td>${fr(x.f.date)}</td><td>${esc(x.f.prevu?'date saisie':srcPrev(x.f))}</td><td class="n">${eur(reste(x.f))}</td></tr>`;
+  const tab=(rows,label)=>`<table><thead><tr><th>Date prévue</th><th>Client</th><th>Groupe</th><th>N° facture</th><th>Date facture</th><th>Origine de la date</th><th class="n">Montant</th></tr></thead><tbody>${rows.map(ligne).join('')}<tr class="st"><td colspan="6">${esc(label)} · ${rows.length} facture${rows.length>1?'s':''}</td><td class="n">${eur(somme(rows.map(x=>x.f)))}</td></tr></tbody></table>`;
+  const tot=somme(L.map(x=>x.f)),totL=somme(late.map(x=>x.f));
+  $('#print').innerHTML=`<h1>Règlements prévus – MADY PROCLEAN</h1>
+   <div class="meta">Période du ${fr(du)} au ${fr(au)}${g?` · groupe ${esc(g)}`:''} · regroupement par ${esc({semaine:'semaine',jour:'jour',groupe:'groupe de clients',client:'client'}[par])} · édité le ${fr(TODAY)} par ${esc(USER?.email||'')}${S.params.dernierImport?` · dernier import EBP le ${fr(S.params.dernierImport)}`:''}</div>
+   <div class="tot"><div><b>${eur(tot)}</b>attendus sur la période (${L.length} factures)</div>${retard?`<div><b>${eur(totL)}</b>déjà en retard (${late.length} factures)</div><div><b>${eur(tot+totL)}</b>au total</div>`:''}</div>
+   ${late.length?`<section class="late"><h2>Déjà en retard – à relancer</h2>${tab(late,'Total en retard')}</section>`:''}
+   ${keys.map(k=>`<section><h2>${esc(titre(k))}</h2>${tab(grp[k],'Sous-total')}</section>`).join('')||'<p>Aucun règlement prévu sur la période.</p>'}
+   <p class="foot">Dates prévisionnelles : date saisie ou importée, sinon habitude de paiement du client, sinon règle de son groupe. Factures bloquées exclues.</p>`;
+  setTimeout(()=>{try{window.print()}catch(_){toast('Impression impossible dans ce navigateur')}},100);
+}
 /* ---------- Routage et évènements ---------- */
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
@@ -435,7 +568,8 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
-  else if(t.id==='expF')exporter();
+  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
+  else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
   else if(t.id==='addAl'){const m=$('#alM').value.trim();if(m){S.params.alias.push({m,g:$('#alG').value});save();render();toast('Correspondance ajoutée')}}
@@ -448,7 +582,8 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
 });
 $('#main').addEventListener('input',e=>{if(e.target.id==='q'){filt.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
 $('#main').addEventListener('change',async e=>{const t=e.target;
-  if(t.id==='st'){filt.st=t.value;render()}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
+  if(t.id==='st'){filt.st=t.value;render()}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.rsel){t.checked?RSEL.add(t.dataset.rsel):RSEL.delete(t.dataset.rsel);render()}
+  else if(t.dataset.rcli){ouvertes().filter(f=>f.clientId===t.dataset.rcli&&!bloque(f)&&prevu(f)<TODAY).forEach(f=>t.checked?RSEL.add(f.id):RSEL.delete(f.id));render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
   else if(t.id==='fm'&&t.value){FM=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
   else if(t.dataset.icom!==undefined){const id=t.dataset.icom;S.interv[id]={...suiviI(id),com:t.value.trim(),comPar:USER?.email,comLe:TODAY};save();render();toast('Commentaire enregistré')}
@@ -483,7 +618,7 @@ V.afacturer=()=>{
   if(!INTERV&&!IV_LOAD&&!IV_ERR){setTimeout(loadInterv);return '<p class="mut">Lecture de Notion…</p>'}
   const head=`<div class="tools"><button class="btn p" id="ivLoad" ${IV_LOAD?'disabled':''}>${IV_LOAD?'Lecture de Notion…':'Actualiser depuis Notion'}</button>
     <select id="fI">${[['actives','À traiter (hors facturées)'],['pret','Prêtes à facturer'],['valid','Attendent la validation direction'],['nontraite','Pas encore traitées'],['tarif_demande','Tarif demandé'],['a_facturer','Tarif connu, à facturer'],['futur','À venir'],['facturee','Facturées depuis l\'appli'],['non_facturable','Non facturables'],['toutes','Toutes']].map(([v,l])=>`<option value="${v}" ${fI===v?'selected':''}>${l}</option>`).join('')}</select>
-    <button class="btn" id="dtGroup" ${SEL.size?'':'disabled'}>Demande de tarif groupée (${SEL.size})</button>
+    <button class="btn" id="dtGroup" ${SEL.size?'':'disabled'}>Demande de tarif groupée (${SEL.size})</button><button class="btn" id="pdfIv">${SEL.size?`PDF des ${SEL.size} sélectionnée(s)`:'PDF de la liste affichée'}</button>
     <span class="mut">${INTERV_AT?'Lu dans Notion à '+new Date(INTERV_AT).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}</span></div>
     ${IV_ERR?`<p style="color:var(--coral);font-weight:600">${esc(IV_ERR)}</p>`:''}
     <p class="mut">Interventions de la base Notion « Planning d'interventions » dont la case « 🔁 Facturation » n'est pas cochée. Les heures sont estimées à partir des horaires saisis.</p>`;
@@ -565,7 +700,7 @@ V.forfaits=()=>{
   const A=attribution(FM),L=actifs(FM).map(fo=>({fo,m:fmo(fo.id,FM),e:A[fo.id]?[A[fo.id]]:[]})).sort((a,b)=>{const ga=clientDe(a.fo.client)?.groupe||'',gb=clientDe(b.fo.client)?.groupe||'';return ga.localeCompare(gb)||a.fo.client.localeCompare(b.fo.client)});
   const env=L.filter(x=>x.m.envoyee).length,tot=L.reduce((a,x)=>a+num(x.fo.ht),0),sug=suggestions().length;
   return `<div class="tools"><label class="mut" style="display:flex;gap:8px;align-items:center">Mois <input type="month" id="fm" value="${esc(FM)}"></label>
-   <button class="btn p" id="addFo">Nouveau forfait</button>${sug?`<button class="btn" id="sugFo">Créer ${sug} forfait(s) depuis les factures EBP</button>`:''}</div>
+   <button class="btn p" id="addFo">Nouveau forfait</button><button class="btn" id="pdfFo">PDF du mois</button>${sug?`<button class="btn" id="sugFo">Créer ${sug} forfait(s) depuis les factures EBP</button>`:''}</div>
    <h2 style="text-transform:none">${esc(moisTxt(FM))} : ${env} / ${L.length} facture${L.length>1?'s':''} envoyée${L.length>1?'s':''}</h2>
    <p class="mut">Total des forfaits du mois : ${eur(tot)} HT. La facture EBP est retrouvée automatiquement à l'import (n° en FF, même client, même mois, même montant HT) ; cochez « Envoyée » quand elle est partie depuis ${esc(FROM)}.</p>
    ${L.length?`<table class="stack"><thead><tr><th>Envoyée</th><th>Client</th><th>Désignation</th><th class="n">Montant HT</th><th>Facture EBP</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(({fo,m,e})=>{const n=m.num||e[0]?.num||'';
@@ -573,7 +708,7 @@ V.forfaits=()=>{
     <td><b>${esc(fo.client)}</b><br><span class="mut">${esc(clientDe(fo.client)?.groupe||'')}</span></td><td>${esc(fo.designation)}${fo.jour?`<br><span class="mut">facturé le ${fo.jour===31?'dernier jour':esc(fo.jour)} du mois</span>`:''}</td><td class="n">${eur(num(fo.ht))}</td>
     <td><input data-fnum="${esc(fo.id)}" value="${esc(n)}" placeholder="N° FF…" style="width:150px">${!m.num&&e[0]?'<br><span class="mut">trouvée dans l\'import EBP</span>':''}${!n&&FM<TODAY.slice(0,7)?'<br><span style="color:var(--coral);font-size:14px">pas de facture trouvée</span>':''}</td>
     <td><textarea data-fcom="${esc(fo.id)}" rows="2" placeholder="Commentaire du mois" style="min-height:52px;min-width:170px;font-size:14px">${esc(m.com||'')}</textarea></td>
-    <td><button class="btn s" data-editfo="${esc(fo.id)}">Modifier</button></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Aucun forfait pour ce mois. Ajoutez-en un, ou créez-les depuis vos factures EBP en FF.</div>'}
+    <td style="white-space:nowrap"><button class="btn s p" data-sendfo="${esc(fo.id)}">Envoyer</button> <button class="btn s" data-editfo="${esc(fo.id)}">Modifier</button>${m.envoiA?`<br><span class="mut" style="font-size:13px">à ${esc(m.envoiA)}</span>`:''}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Aucun forfait pour ce mois. Ajoutez-en un, ou créez-les depuis vos factures EBP en FF.</div>'}
    ${S.forfaits.filter(fo=>fo.actif===false).length?`<p class="mut" style="margin-top:16px">${S.forfaits.filter(fo=>fo.actif===false).length} forfait(s) arrêté(s) masqué(s) : ${S.forfaits.filter(fo=>fo.actif===false).map(fo=>`<button class="lnk" data-editfo="${esc(fo.id)}">${esc(fo.client)}</button>`).join(' ')}</p>`:''}`;
 };
 function formForfait(fo){const n=!fo;fo=fo||{id:uid(),client:'',designation:'Forfait mensuel de nettoyage',ht:'',jour:31,actif:true,debut:FM,fin:''};
