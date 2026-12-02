@@ -137,21 +137,29 @@ const upgrade=o=>{const s=Object.assign(DEF(),o);s.params=Object.assign(DEF().pa
 function snapshot(){const m={};S.clients.forEach(c=>m['client|'+c.id]=c);S.factures.forEach(f=>m['facture|'+f.id]=f);m['param|params']=S.params;S.forfaits.forEach(f=>m['forfait|'+f.id]=f);Object.entries(S.fmois).forEach(([k,v])=>m['fmois|'+k]=v);Object.entries(S.interv).forEach(([k,v])=>m['interv|'+k]=v);return m}
 let saving=Promise.resolve(),LAST=0;
 const setSync=t=>{const e=$('#syncInfo');if(e)e.textContent=t};
-const save=()=>{if(!USER)return;setSync('Enregistrement…');clearTimeout(save._t);save._t=setTimeout(flush,250)};
+const CKEY='mady-facturation-cache';
+const cacheSave=()=>{try{if(USER)localStorage.setItem(CKEY,JSON.stringify({email:USER.email,S,SYNC,INTERV:typeof INTERV!=='undefined'?INTERV:null,INTERV_AT:typeof INTERV_AT!=='undefined'?INTERV_AT:null,at:Date.now()}))}catch(_){}};
+const cacheGet=()=>{try{return JSON.parse(localStorage.getItem(CKEY)||'null')}catch(_){return null}};
+const pendingCount=()=>{const now=snapshot();let n=0;for(const[k,v]of Object.entries(now))if(SYNC[k]!==JSON.stringify(v))n++;for(const k of Object.keys(SYNC))if(!(k in now))n++;return n};
+const horsLigne=()=>setSync('Hors ligne · '+(pendingCount()?pendingCount()+' modification(s) en attente d\'envoi':'données de cet ordinateur'));
+const save=()=>{if(!USER)return;cacheSave();setSync('Enregistrement…');clearTimeout(save._t);save._t=setTimeout(flush,250)};
 function flush(){saving=saving.then(async()=>{const now=snapshot(),rows=[];
   for(const[k,v]of Object.entries(now)){const j=JSON.stringify(v);if(SYNC[k]!==j){const p=k.indexOf('|');rows.push({kind:k.slice(0,p),id:k.slice(p+1),data:v,deleted:false,_j:j})}}
   for(const k of Object.keys(SYNC))if(!(k in now)){const p=k.indexOf('|');rows.push({kind:k.slice(0,p),id:k.slice(p+1),data:{},deleted:true,_j:null})}
   for(let i=0;i<rows.length;i+=300){const part=rows.slice(i,i+300);const{error}=await SB.from('items').upsert(part.map(({_j,...r})=>r));
-    if(error){setSync('Erreur d\'enregistrement');toast('Enregistrement impossible : '+error.message);return}
+    if(error){if(!navigator.onLine||/fetch|network/i.test(error.message||''))horsLigne();else{setSync('Erreur d\'enregistrement');toast('Enregistrement impossible : '+error.message)}return}
     part.forEach(r=>{const k=r.kind+'|'+r.id;if(r.deleted)delete SYNC[k];else SYNC[k]=r._j})}
-  setSync('Enregistré · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}).catch(()=>setSync('Erreur d\'enregistrement'));return saving}
+  cacheSave();setSync('Enregistré · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}).catch(()=>horsLigne());return saving}
 async function load(){
   const all=[];for(let from=0;;from+=1000){const{data,error}=await SB.from('items').select('kind,id,data').eq('deleted',false).range(from,from+999);if(error)throw error;all.push(...data);if(data.length<1000)break}
   const o={clients:[],factures:[],forfaits:[],fmois:{},interv:{}};SYNC={};
   for(const r of all){if(r.kind==='client')o.clients.push(r.data);else if(r.kind==='facture')o.factures.push(r.data);else if(r.kind==='param'&&r.id==='params')o.params=r.data;else if(r.kind==='interv')o.interv[r.id]=r.data;else if(r.kind==='forfait')o.forfaits.push(r.data);else if(r.kind==='fmois')o.fmois[r.id]=r.data;SYNC[r.kind+'|'+r.id]=JSON.stringify(r.data)}
-  S=upgrade(o);LAST=Date.now();setSync('À jour · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
+  S=upgrade(o);LAST=Date.now();cacheSave();setSync('À jour · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
 }
-async function refresh(force){if(!USER||dlg.classList.contains('on'))return;if(!force&&Date.now()-LAST<60000)return;await saving;try{await load();render()}catch(_){setSync('Hors ligne : données non actualisées')}}
+async function refresh(force){if(!USER||dlg.classList.contains('on'))return;if(!force&&Date.now()-LAST<60000)return;await saving;
+  if(pendingCount()){await flush();if(pendingCount())return}
+  try{await load();render()}catch(_){horsLigne()}}
+window.addEventListener('online',()=>{if(USER)flush().then(()=>refresh(true))});window.addEventListener('offline',()=>{if(USER)horsLigne()});
 window.addEventListener('focus',()=>refresh(false));setInterval(()=>{if(document.visibilityState==='visible')refresh(false)},120000);
 const journal=(action,detail)=>{SB?.from('journal').insert({action,detail}).then(()=>{},()=>{})};
 /* ---------- Calculs ---------- */
@@ -163,7 +171,11 @@ const parRegle=f=>{const r=regle(client(f.clientId).groupe);let d=D(addDays(f.da
   const j=num(r.jour);if(j>0){if(d.getDate()>j)d=new Date(d.getFullYear(),d.getMonth()+1,1,12);d.setDate(j)}return iso(d)};
 const paye=f=>(f.paiements||[]).reduce((a,p)=>a+num(p.montant),0);
 const reste=f=>Math.max(0,r2(num(f.ttc)-paye(f)));
-const prevu=f=>f.prevu||parRegle(f);
+const habit=f=>(S.params.habitudes||{})[key(client(f.clientId).nom)];
+const parHabitude=f=>{const hb=habit(f);if(!hb||!f.date)return null;const d=D(f.date);const m=new Date(d.getFullYear(),d.getMonth()+num(hb.k),1,12);const last=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();m.setDate(num(hb.d)>=28?last:Math.min(num(hb.d),last));return iso(m)};
+const habitTxt=hb=>hb?(num(hb.d)>=28?'fin':'le '+(num(hb.d)===1?'1er':num(hb.d)))+' du '+(num(hb.k)===0?'mois de la facture':num(hb.k)===1?'mois suivant':num(hb.k)+'e mois suivant'):'';
+const prevu=f=>f.prevu||parHabitude(f)||parRegle(f);
+const srcPrev=f=>f.prevu?'':parHabitude(f)?'habitude':'règle';
 const bloque=f=>!!SUIVI[f.suivi||'']?.b;
 const statut=f=>reste(f)<=0.005?'Payée':f.promesse?'Promesse':bloque(f)?'Bloquée':prevu(f)<TODAY?'En retard':paye(f)>0?'Partielle':'À venir';
 const tagCls={'Payée':'t-paid','En retard':'t-late','Partielle':'t-part','Bloquée':'t-lit','À venir':'','Promesse':'t-part'};
@@ -231,10 +243,10 @@ V.factures=()=>{
    <select id="st">${[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']].map(([v,l])=>`<option value="${v}" ${filt.st===v?'selected':''}>${l}</option>`).join('')}</select>
    <select id="g"><option value="">Tous les groupes</option>${groupes().map(g=>`<option ${filt.g===g?'selected':''}>${esc(g)}</option>`).join('')}</select>
    <button class="btn p" id="addF">Nouvelle facture</button></div>
-   <p class="mut">${L.length} ligne${L.length>1?'s':''} · ${eur(somme(L))}. « Prévu le » vient de la date saisie, sinon de la règle du groupe (mention « règle »).</p>
+   <p class="mut">${L.length} ligne${L.length>1?'s':''} · ${eur(somme(L))}. « Prévu le » vient de la date saisie ou importée ; sinon de l'habitude de paiement du client (mention « habitude ») ; sinon de la règle du groupe (« règle »). <button class="lnk" id="expF">Exporter cette liste (Excel)</button></p>
    ${L.length?`<table class="stack"><thead><tr><th>N°</th><th>Client</th><th>Date</th><th class="n">Reste dû</th><th>Prévu le</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
    ${L.map(f=>{const st=statut(f),c=client(f.clientId);return `<tr><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}<br><span class="mut">${diff(TODAY,f.date)} j</span></td><td class="n"><b>${eur(reste(f))}</b>${paye(f)>0.005&&!f.promesse?`<br><span class="mut">sur ${eur(num(f.ttc))}</span>`:''}</td>
-   <td>${st==='Payée'||bloque(f)?'':fr(prevu(f))+(f.prevu?'':' <span class="mut">règle</span>')}</td><td><span class="tag ${tagCls[st]}">${st}</span>${f.suivi?`<br><span class="mut">${esc(SUIVI[f.suivi]?.l)}</span>`:''}</td><td class="mut">${esc(f.obs)}${f.relances?.length?`${f.obs?'<br>':''}${f.relances.length} relance(s) depuis l'appli`:''}</td>
+   <td>${st==='Payée'||bloque(f)?'':fr(prevu(f))+(f.prevu?'':' <span class="mut">'+srcPrev(f)+'</span>')}</td><td><span class="tag ${tagCls[st]}">${st}</span>${f.suivi?`<br><span class="mut">${esc(SUIVI[f.suivi]?.l)}</span>`:''}</td><td class="mut">${esc(f.obs)}${f.relances?.length?`${f.obs?'<br>':''}${f.relances.length} relance(s) depuis l'appli`:''}</td>
    <td style="white-space:nowrap">${st!=='Payée'&&!f.promesse?`<button class="btn s p" data-pay="${f.id}">Encaisser</button> `:''}<button class="btn s" data-edit="${f.id}">Modifier</button></td></tr>`}).join('')}</tbody></table>`:`<div class="empty">Aucune facture ne correspond.</div>`}`;
 };
 V.relances=()=>{
@@ -258,8 +270,8 @@ V.clients=()=>`<h2>Règles de paiement par groupe</h2>
  <div class="tools" style="margin-top:12px"><input id="alM" placeholder="Ex. chik chill creteil"><select id="alG">${groupes().map(g=>`<option>${esc(g)}</option>`).join('')}</select><button class="btn" id="addAl">Ajouter</button><button class="btn" id="applyAl">Appliquer aux clients sans groupe</button></div>
  <h2 style="margin-top:32px">Clients</h2>
  <div class="tools"><button class="btn p" id="addC">Nouveau client</button><span class="mut">Les clients sont créés à l'import EBP. Renseignez l'e-mail de comptabilité pour les relances.</span></div>
- ${S.clients.length?`<table class="stack"><thead><tr><th>Client</th><th>Groupe</th><th>E-mail compta</th><th class="n">Restant dû</th><th></th></tr></thead><tbody>
- ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.groupe)}</td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
+ ${S.clients.length?`<table class="stack"><thead><tr><th>Client</th><th>Groupe</th><th>Habitude de paiement</th><th>E-mail compta</th><th class="n">Restant dû</th><th></th></tr></thead><tbody>
+ ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.groupe)}</td><td>${(S.params.habitudes||{})[key(c.nom)]?esc(habitTxt(S.params.habitudes[key(c.nom)])):'<span class="mut">règle du groupe</span>'}</td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
 let imp=null;
 V.import=()=>`<h2>Importer le fichier EBP « Factures en attente de règlement »</h2>
  <p>Choisissez le fichier Excel tel que vous l'enregistrez dans le dossier EBP, avec vos colonnes « Date prévisionnelle de règlement », « Groupe » et « Observations ». Les lignes de total sont ignorées. Les lignes sans numéro mais avec un client, un montant et une date sont reprises comme <b>promesses de paiement</b>.</p>
@@ -310,8 +322,9 @@ function formClient(c){
   open(`<h3>${n?'Nouveau client':esc(c.nom)}</h3><form class="form" id="fc">
    <label>Nom (comme dans EBP)<input name="nom" required value="${esc(c.nom)}"></label>
    <div class="two"><label>Groupe<select name="groupe">${groupes().map(g=>`<option ${g===c.groupe?'selected':''}>${esc(g)}</option>`).join('')}</select></label><label>E-mail comptabilité<input type="email" name="email" value="${esc(c.email)}"></label></div>
+   <div class="two"><label>Paie le jour <span class="mut">(vide = règle du groupe, 31 = fin de mois)</span><input name="hd" inputmode="numeric" value="${esc((S.params.habitudes||{})[key(c.nom)]?.d??'')}"></label><label>du mois<select name="hk">${[[0,'de la facture'],[1,'suivant'],[2,'2e mois suivant']].map(([v,l])=>`<option value="${v}" ${num((S.params.habitudes||{})[key(c.nom)]?.k??1)===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
    <div class="tools"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
-  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));Object.assign(c,{nom:d.nom.trim(),groupe:d.groupe,email:d.email.trim()});
+  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const ancien=key(c.nom);Object.assign(c,{nom:d.nom.trim(),groupe:d.groupe,email:d.email.trim()});S.params.habitudes=S.params.habitudes||{};delete S.params.habitudes[ancien];if(String(d.hd).trim())S.params.habitudes[key(c.nom)]={k:num(d.hk),d:Math.min(31,Math.max(1,num(d.hd))),appris:'saisi'};
     if(n)S.clients.push(c);save();close();render();toast('Client enregistré')};
 }
 function mail(cid){
@@ -376,7 +389,7 @@ function doImport(){
   document.querySelectorAll('[data-map]').forEach(s=>imp.map[s.dataset.map]=s.value===''?undefined:+s.value);
   const m=imp.map,g=(r,k)=>m[k]===undefined?'':r[m[k]];
   if(m.client===undefined||(m.solde===undefined&&m.ttc===undefined)){toast('Il faut au moins les colonnes Client et Solde dû (ou TTC)');return}
-  const complet=$('#complet').checked,seen=new Set();let add=0,upd=0,prom=0,skip=0,soldees=0;
+  const complet=$('#complet').checked,seen=new Set(),appr={};let add=0,upd=0,prom=0,skip=0,soldees=0,nh=0;
   if(complet)S.factures=S.factures.filter(f=>!f.promesse);
   for(const r of imp.rows){
     const numero=String(g(r,'num')||'').trim(),cn=String(g(r,'client')||'').trim(),solde=num(g(r,'solde')!==''?g(r,'solde'):g(r,'ttc'));
@@ -387,6 +400,7 @@ function doImport(){
     const prev=pDate(g(r,'prev')),obs=String(g(r,'obs')||'').trim();
     if(!numero){const date=pDate(g(r,'date'))||prev||TODAY;S.factures.push({id:uid(),num:'Promesse',promesse:true,clientId:c.id,date,ttc:solde,paiements:[],relances:[],prevu:prev,suivi:'',obs:obs||'Promesse de paiement (ligne sans n° de facture)'});prom++;continue}
     seen.add(numero);
+    {const dt=pDate(g(r,'date'));if(prev&&dt){const k0=key(cn);if(!appr[k0]||dt>appr[k0].dt)appr[k0]={dt,prev}}}
     const ht=num(g(r,'ht')),ttcCol=num(g(r,'ttc')),ttc=r2(Math.max(solde,ttcCol||(ht?ht*1.2:0)));
     let f=S.factures.find(x=>!x.promesse&&x.num===numero);
     if(f)upd++;else{f={id:uid(),num:numero,clientId:c.id,paiements:[],relances:[],prevu:'',suivi:'',obs:''};S.factures.push(f);add++}
@@ -394,11 +408,19 @@ function doImport(){
     f.paiements=(f.paiements||[]).filter(p=>p.mode!=='Import EBP'&&!/^Soldée/.test(p.mode));const manuel=paye(f),ecart=r2(ttc-solde-manuel);if(ecart>0.005)f.paiements.push({date:TODAY,montant:ecart,mode:'Import EBP'});
     if(m.prev!==undefined)f.prevu=prev;if(m.obs!==undefined){f.obs=obs;const s=detect(obs);if(s)f.suivi=s;else if(f.suivi&&f.suivi!=='relance'&&!obs)f.suivi=''}
   }
+  S.params.habitudes=S.params.habitudes||{};
+  for(const[k0,{dt,prev}]of Object.entries(appr)){const a=D(dt),b=D(prev),k=(b.getFullYear()*12+b.getMonth())-(a.getFullYear()*12+a.getMonth());
+    if(k>=0&&k<=2){const dd=b.getDate()>=28&&b.getDate()===new Date(b.getFullYear(),b.getMonth()+1,0).getDate()?31:b.getDate();S.params.habitudes[k0]={k,d:dd,appris:TODAY};nh++}}
   if(complet)for(const f of factures())if(!seen.has(f.num)&&reste(f)>0.005){f.paiements.push({date:TODAY,montant:reste(f),mode:'Soldée (absente du fichier EBP)'});soldees++}
   S.params.dernierImport=TODAY;save();journal('import EBP',{add,upd,prom,soldees});imp=null;location.hash='#tableau';render();
-  toast(`${add} ajoutée(s), ${upd} mise(s) à jour, ${prom} promesse(s)${soldees?`, ${soldees} soldée(s)`:''}`);
+  toast(`${add} ajoutée(s), ${upd} mise(s) à jour, ${prom} promesse(s)${soldees?`, ${soldees} soldée(s)`:''}${nh?`, ${nh} habitude(s) de paiement apprise(s)`:''}`);
 }
 
+function exporter(){const q=norm(filt.q);
+  const L=S.factures.filter(f=>{const c=client(f.clientId),st=statut(f);if(filt.st==='ouvertes'&&st==='Payée')return false;if(filt.st&&filt.st!=='ouvertes'&&st!==filt.st)return false;if(filt.g&&c.groupe!==filt.g)return false;return !q||norm(f.num+' '+c.nom+' '+(f.obs||'')).includes(q)}).sort((a,b)=>prevu(a)<prevu(b)?-1:1);
+  const cell=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const n2=v=>String(r2(num(v))).replace('.',',');
+  const rows=[['N° document','Date','Nom du client','Groupe','Total Net HT','Solde dû','Date prévisionnelle de règlement','Origine de la date','Statut','Observations']].concat(L.map(f=>{const c=client(f.clientId);return[f.promesse?'':f.num,fr(f.date),c.nom,c.groupe,f.ht?n2(f.ht):'',n2(reste(f)),bloque(f)?'':fr(prevu(f)),bloque(f)?'':f.prevu?'saisie':srcPrev(f),statut(f),f.obs||'']}));
+  const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Factures en attente de reglement au ${fr(TODAY).replace(/\//g,'.')}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Fichier exporté')}
 /* ---------- Routage et évènements ---------- */
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
@@ -413,6 +435,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
+  else if(t.id==='expF')exporter();
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
   else if(t.id==='addAl'){const m=$('#alM').value.trim();if(m){S.params.alias.push({m,g:$('#alG').value});save();render();toast('Correspondance ajoutée')}}
@@ -452,10 +475,10 @@ const candidats=it=>{const ks=it.clients.map(key).filter(k=>k.length>2);if(!ks.l
 async function loadInterv(){IV_LOAD=true;IV_ERR='';if(location.hash==='#afacturer')render();
   try{const{data,error}=await SB.functions.invoke('notion-interventions',{body:{}});
     if(error){let b={};try{b=await error.context.json()}catch(_){}throw Object.assign(new Error(b.error||error.message),{code:b.code})}
-    INTERV=data.items;INTERV_AT=data.at}
-  catch(e){IV_ERR=e.code==='no_token'?'La clé de l\'intégration Notion n\'est pas encore enregistrée dans Supabase (voir Réglages).':/object_not_found|restricted|unauthorized/i.test(e.code||'')?'Notion refuse l\'accès : la base « Planning d\'interventions » doit être partagée avec l\'intégration (menu ••• › Connexions).':'Lecture de Notion impossible : '+e.message}
+    INTERV=data.items;INTERV_AT=data.at;cacheSave()}
+  catch(e){IV_ERR=!navigator.onLine||/fetch|network/i.test(e.message||'')?(INTERV?'Hors ligne : liste lue dans Notion le '+new Date(INTERV_AT).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+'. Les actions qui cochent Notion attendront le retour d\'internet.':'Hors ligne : la liste Notion n\'a jamais été chargée sur cet ordinateur.'):e.code==='no_token'?'La clé de l\'intégration Notion n\'est pas encore enregistrée dans Supabase (voir Réglages).':/object_not_found|restricted|unauthorized/i.test(e.code||'')?'Notion refuse l\'accès : la base « Planning d\'interventions » doit être partagée avec l\'intégration (menu ••• › Connexions).':'Lecture de Notion impossible : '+e.message}
   IV_LOAD=false;if(location.hash==='#afacturer')render()}
-async function notionCocher(id,action){const{error}=await SB.functions.invoke('notion-interventions',{body:{action,page_id:id}});if(error){let b={};try{b=await error.context.json()}catch(_){}throw new Error(b.error||error.message)}}
+async function notionCocher(id,action){if(!navigator.onLine)throw new Error('pas de connexion internet');const{error}=await SB.functions.invoke('notion-interventions',{body:{action,page_id:id}});if(error){let b={};try{b=await error.context.json()}catch(_){}throw new Error(b.error||error.message)}}
 V.afacturer=()=>{
   if(!INTERV&&!IV_LOAD&&!IV_ERR){setTimeout(loadInterv);return '<p class="mut">Lecture de Notion…</p>'}
   const head=`<div class="tools"><button class="btn p" id="ivLoad" ${IV_LOAD?'disabled':''}>${IV_LOAD?'Lecture de Notion…':'Actualiser depuis Notion'}</button>
@@ -585,9 +608,16 @@ function showLock(mode,msg){MODE=mode||'login';
 }
 $('#lockLinks').addEventListener('click',e=>{const m=e.target.dataset?.m;if(m)showLock(m)});
 async function entrer(){
-  const{data:ok}=await SB.rpc('est_membre');if(!ok){await SB.auth.signOut();showLock('login');$('#lockErr').textContent='Cette adresse n\'a pas accès à l\'appli.';return}
-  USER=(await SB.auth.getUser()).data.user;$('#who').textContent=USER.email;
-  try{await load()}catch(e){$('#lockErr').textContent='Chargement impossible : '+e.message;return}
+  const sess=(await SB.auth.getSession()).data.session;
+  let ok=null;try{const r=await SB.rpc('est_membre');if(r.error)throw r.error;ok=r.data}catch(_){ok=null}
+  if(ok===false){await SB.auth.signOut();showLock('login');$('#lockErr').textContent='Cette adresse n\'a pas accès à l\'appli.';return}
+  USER=sess?.user||null;if(!USER&&ok){USER=(await SB.auth.getUser()).data.user}
+  if(!USER){showLock('login','Connectez-vous (internet nécessaire pour la première connexion).');return}
+  $('#who').textContent=USER.email;
+  const c=cacheGet(),mine=c&&c.email===USER.email;
+  if(mine){S=upgrade(c.S);SYNC=c.SYNC||{};if(c.INTERV){INTERV=c.INTERV;INTERV_AT=c.INTERV_AT}}
+  if(ok===null){if(!mine){showLock('login');$('#lockErr').textContent='Pas de connexion internet, et aucune donnée n\'est encore enregistrée sur cet ordinateur.';return}horsLigne()}
+  else{try{if(pendingCount())await flush();await load()}catch(e){if(!mine){$('#lockErr').textContent='Chargement impossible : '+e.message;return}horsLigne()}}
   document.body.classList.remove('locked');lockEl.classList.add('off');render();
 }
 $('#lockF').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lockErr');const em=$('#em')?.value.trim().toLowerCase(),p1=$('#p1')?.value,p2=$('#p2')?.value;
@@ -602,8 +632,10 @@ $('#lockF').addEventListener('submit',async e=>{e.preventDefault();const err=$('
     else if(MODE==='recovery'){const{error}=await SB.auth.updateUser({password:p1});if(error)throw error;err.textContent='';await entrer();toast('Mot de passe enregistré')}
   }catch(x){const m=String(x.message||x);err.textContent=/invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/database error|non autoris/i.test(m)?'Cette adresse n\'est pas autorisée.':/already registered/i.test(m)?'Ce compte existe déjà : utilisez « Mot de passe oublié ».':/not confirmed/i.test(m)?'Adresse pas encore confirmée : cliquez sur le lien reçu par e-mail.':/rate limit/i.test(m)?'Trop de demandes : réessayez dans quelques minutes.':m}
 });
-async function logout(){await saving;await SB.auth.signOut();USER=null;S=DEF();close();$('#main').innerHTML='';showLock('login')}
+const confirmLogout=()=>{toast('Des modifications ne sont pas encore envoyées : reconnectez-vous à internet avant de vous déconnecter.');return false};
+async function logout(){await saving;if(pendingCount()&&!confirmLogout())return;try{localStorage.removeItem(CKEY)}catch(_){}await SB.auth.signOut();USER=null;S=DEF();close();$('#main').innerHTML='';showLock('login')}
 document.addEventListener('click',e=>{if(e.target.id==='logout')logout()});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   try{SB=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,detectSessionInUrl:true}})}catch(_){showLock('login','Connexion au serveur impossible. Vérifiez internet puis rechargez la page.');return}
   let rec=false;SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){rec=true;showLock('recovery')}});
