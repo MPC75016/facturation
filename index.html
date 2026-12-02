@@ -69,6 +69,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .toast.on{opacity:1}
 .scroll{overflow-x:auto}
 #lock{position:fixed;inset:0;z-index:50;background:var(--g);display:flex;align-items:center;justify-content:center;padding:16px}
+.dIn{min-height:38px;padding:4px 8px;font-size:15px;width:150px}
 .lnk{background:none;border:0;color:var(--g);text-decoration:underline;cursor:pointer;font:inherit;font-size:14px;padding:6px 0;min-height:auto}
 #lock.off{display:none}body.locked>header,body.locked>nav,body.locked>main{visibility:hidden}
 .lbox{background:var(--bg);border-radius:16px;padding:28px;width:min(420px,100%);display:grid;gap:12px}
@@ -282,8 +283,8 @@ V.factures=()=>{
    <p class="mut">${L.length} ligne${L.length>1?'s':''} · reste dû ${eur(somme(L))} · montant TTC ${eur(L.reduce((a,f)=>a+num(f.ttc),0))}${moyE!==null?` · écart moyen entre date prévue et règlement réel : ${moyE>0?'+':''}${moyE} j`:''}. Date prévue : saisie, sinon « habitude » du client, sinon « règle » du groupe. Une date réelle marquée ≈ est celle de l'import qui a constaté le paiement : corrigez-la dans « Modifier ».</p>
    ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>N°</th><th>Client</th><th>Date facture</th><th class="n">Montant TTC</th><th class="n">Reste dû</th><th>Date prévisionnelle</th><th>Date de règlement réelle</th><th class="n">Écart</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
    ${L.map(f=>{const st=statut(f),c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return `<tr><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}</td><td class="n">${f.promesse?'':eur(num(f.ttc))}</td><td class="n"><b>${eur(reste(f))}</b></td>
-   <td>${bloque(f)&&st!=='Payée'?'<span class="mut">bloquée</span>':fr(prevu(f))+' <span class="mut">'+esc(origine(f))+'</span>'}</td>
-   <td>${r?`${r.approx?'≈ ':''}${fr(r.d)}${r.partiel?' <span class="mut">partiel</span>':''}`:'<span class="mut">—</span>'}</td>
+   <td><input type="date" class="dIn" data-ip="${f.id}" value="${esc(f.prevu||(bloque(f)?'':prevu(f)))}" aria-label="Date prévisionnelle de règlement"><br><span class="mut" style="font-size:13px">${bloque(f)&&!f.prevu?'bloquée':esc(origine(f))}</span></td>
+   <td><input type="date" class="dIn" data-ir="${f.id}" value="${esc(r?.d||'')}" aria-label="Date de règlement réelle"><br><span class="mut" style="font-size:13px">${r?(r.approx?'≈ approximative':r.partiel?'règlement partiel':'réglée'):'à saisir au paiement'}</span></td>
    <td class="n">${e===null?'':`<b style="color:${e>0?'var(--coral)':'var(--ok)'}">${e>0?'+':''}${e} j</b>`}</td>
    <td><span class="tag ${tagCls[st]}">${st}</span>${f.suivi?`<br><span class="mut">${esc(SUIVI[f.suivi]?.l)}</span>`:''}</td><td class="mut">${esc(f.obs)}${f.relances?.length?`${f.obs?'<br>':''}${f.relances.length} relance(s) depuis l'appli`:''}</td>
    <td style="white-space:nowrap">${st!=='Payée'&&!f.promesse?`<button class="btn s p" data-pay="${f.id}">Encaisser</button> `:''}<button class="btn s" data-edit="${f.id}">Modifier</button>${f.promesse?'':`<br><button class="btn s" data-sendf="${f.id}" style="margin-top:4px">Envoyer au client</button>`}${f.envois?.length?`<br><span class="mut" style="font-size:13px">envoyée le ${fr(f.envois[f.envois.length-1].le)}</span>`:''}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty">Aucune facture ne correspond.</div>`}`;
@@ -628,7 +629,13 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
 });
 $('#main').addEventListener('input',e=>{if(e.target.id==='q'){filt.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
 $('#main').addEventListener('change',async e=>{const t=e.target;
-  if(t.dataset.f){filt[t.dataset.f]=t.value;render()}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.rsel){t.checked?RSEL.add(t.dataset.rsel):RSEL.delete(t.dataset.rsel);render()}
+  if(t.dataset.f){filt[t.dataset.f]=t.value;render()}
+  else if(t.dataset.ip){const f=S.factures.find(x=>x.id===t.dataset.ip);if(!f)return;f.prevu=t.value||'';save();render();toast(t.value?'Date prévisionnelle enregistrée':'Date prévisionnelle remise en automatique')}
+  else if(t.dataset.ir){const f=S.factures.find(x=>x.id===t.dataset.ir);if(!f)return;const ps=(f.paiements||[]).filter(p=>num(p.montant)>0);
+    if(!t.value){if(!ps.length)return;ask('Effacer la date de règlement réelle ? Les encaissements de cette facture seront retirés et elle redeviendra « à encaisser ».',()=>{f.paiements=[];save();render();toast('Encaissement retiré')});render();return}
+    if(ps.length){const last=ps.map(p=>p.date).sort().pop();ps.filter(p=>p.date===last).forEach(p=>{p.date=t.value;p.confirmee=true})}
+    else{f.paiements=(f.paiements||[]).concat({date:t.value,montant:reste(f),mode:'Virement',confirmee:true})}
+    save();render();toast(ps.length?'Date de règlement réelle corrigée':'Facture marquée réglée le '+fr(t.value))}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.rsel){t.checked?RSEL.add(t.dataset.rsel):RSEL.delete(t.dataset.rsel);render()}
   else if(t.dataset.rcli){ouvertes().filter(f=>f.clientId===t.dataset.rcli&&!bloque(f)&&prevu(f)<TODAY).forEach(f=>t.checked?RSEL.add(f.id):RSEL.delete(f.id));render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
   else if(t.id==='fm'&&t.value){FM=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
