@@ -267,6 +267,7 @@ V.tableau=()=>{
    ${fiabilite()}
    <p style="margin-top:24px"><a class="btn p" href="#relances">Voir les relances à faire</a></p></section></div>`;
 };
+let FSEL=new Set();
 const FILT0={q:'',st:'ouvertes',g:'',orig:'',suivi:'',fd1:'',fd2:'',pd1:'',pd2:'',rd1:'',rd2:'',min:'',max:'',ecart:'',tri:'prevue'};
 let filt={...FILT0},FOPEN=false;
 const dateReelle=f=>{const ps=(f.paiements||[]).filter(p=>num(p.montant)>0);if(!ps.length)return null;const d=ps.map(p=>p.date).sort().pop();
@@ -295,6 +296,8 @@ V.factures=()=>{
   return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, groupe, observation" value="${esc(filt.q)}" style="min-width:260px">
    ${fSel('st','',[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']]).replace(/<\/?label>/g,'')}
    <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="xlsListe">Excel de cette liste</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier « Factures en attente »</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button></div>
+ ${FSEL.size?`<div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-color:var(--g)"><b>${FSEL.size} facture(s) sélectionnée(s)</b> · ${new Set(S.factures.filter(f=>FSEL.has(f.id)).map(f=>f.clientId)).size} client(s) · ${eur(somme(S.factures.filter(f=>FSEL.has(f.id))))}
+    <button class="btn p" id="sendSel">Envoyer la facture</button><button class="btn p" id="relSel">Relancer</button><button class="btn" id="selNone">Désélectionner</button><span class="mut">Un e-mail par client, avec vos modèles.</span></div>`:''}
    <details class="card" id="fbox" ${FOPEN||nf?'open':''}><summary style="cursor:pointer"><b>Filtres et tri</b>${nf?` · <span style="color:var(--coral)">${nf} filtre(s) actif(s)</span>`:''}</summary>
    <div class="form" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:0">
     ${fSel('g','Groupe',[['','Tous']].concat(groupes().map(g=>[g,g])))}
@@ -308,8 +311,8 @@ V.factures=()=>{
     ${fSel('tri','Trier par',[['prevue','Date prévisionnelle'],['reelle','Date de règlement réelle (récentes)'],['date','Date de facture (récentes)'],['client','Client (A → Z)'],['reste','Reste dû (plus gros)'],['ecart','Retard de règlement (plus gros)']])}
     <div style="align-self:end"><button type="button" class="btn" id="fReset">Effacer les filtres</button></div></div></details>
    <p class="mut">${L.length} ligne${L.length>1?'s':''} · reste dû ${eur(somme(L))} · montant TTC ${eur(L.reduce((a,f)=>a+num(f.ttc),0))}${moyE!==null?` · écart moyen entre date prévue et règlement réel : ${moyE>0?'+':''}${moyE} j`:''}. Date prévue : saisie, sinon « habitude » du client (apprise de ses derniers règlements réels et des dates que vous saisissez), sinon « règle » du groupe. Une date réelle marquée ≈ est celle de l'import qui a constaté le paiement : corrigez-la dans « Modifier ».</p>
-   ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>N°</th><th>Client</th><th>Date facture</th><th class="n">Montant TTC</th><th class="n">Reste dû</th><th>Date prévisionnelle</th><th>Date de règlement réelle</th><th class="n">Écart</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
-   ${L.map(f=>{const st=statut(f),c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return `<tr><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}</td><td class="n">${f.promesse?'':eur(num(f.ttc))}</td><td class="n"><b>${eur(reste(f))}</b></td>
+   ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th><input type="checkbox" id="fAll" title="Tout sélectionner" style="min-height:auto" ${L.length&&L.every(f=>FSEL.has(f.id))?'checked':''}></th><th>N°</th><th>Client</th><th>Date facture</th><th class="n">Montant TTC</th><th class="n">Reste dû</th><th>Date prévisionnelle</th><th>Date de règlement réelle</th><th class="n">Écart</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
+   ${L.map(f=>{const st=statut(f),c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return `<tr><td>${f.promesse?'':`<input type="checkbox" data-fsel="${f.id}" ${FSEL.has(f.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner">`}</td><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}</td><td class="n">${f.promesse?'':eur(num(f.ttc))}</td><td class="n"><b>${eur(reste(f))}</b></td>
    <td><input type="date" class="dIn" data-ip="${f.id}" value="${esc(f.prevu||(bloque(f)?'':prevu(f)))}" aria-label="Date prévisionnelle de règlement"><br><span class="mut" style="font-size:13px">${bloque(f)&&!f.prevu?'bloquée':esc(origine(f))}</span></td>
    <td><input type="date" class="dIn" data-ir="${f.id}" value="${esc(r?.d||'')}" aria-label="Date de règlement réelle"><br><span class="mut" style="font-size:13px">${r?(r.approx?'≈ approximative':r.partiel?'règlement partiel':'réglée'):'à saisir au paiement'}</span></td>
    <td class="n">${e===null?'':`<b style="color:${e>0?'var(--coral)':'var(--ok)'}">${e>0?'+':''}${e} j</b>`}</td>
@@ -359,6 +362,7 @@ V.import=()=>`<div class="card" style="border-color:var(--g)"><h2>Importer les r
  <div id="impRes"></div>
  <p class="mut">Le fichier est lu dans votre navigateur ; seules les factures sont enregistrées dans la base partagée, visible uniquement par Marwa, Mohamed et Seny.</p>`;
 V.reglages=()=>`<h2>Compte</h2><p>Connecté(e) : <b>${esc(USER?.email||'')}</b></p><div class="tools"><button class="btn" id="logout">Se déconnecter</button></div>
+ <h2 style="margin-top:28px">Mon nom en bas des e-mails</h2><div class="tools"><input id="monNom" value="${esc(nomSig())}" style="min-width:260px"><button class="btn" id="saveNom">Enregistrer</button></div>
  <h2 style="margin-top:28px">Envoi des e-mails</h2><p class="mut">Les factures et relances partent de ${esc(FROM)}. La boîte se relie une seule fois dans Supabase (secrets SMTP_USER et SMTP_PASS).</p>
  <h2 style="margin-top:28px">Responsable (demandes de tarif)</h2><div class="tools"><input id="resp" type="email" placeholder="adresse@madyproclean.com" value="${esc(S.params.responsable||'')}" style="min-width:280px"><button class="btn" id="saveResp">Enregistrer</button></div>
  <h2 style="margin-top:28px">Signature des e-mails de relance</h2><textarea id="sig" style="min-height:110px">${esc(S.params.signature)}</textarea>
@@ -413,7 +417,7 @@ function mail(cid){
   const nv=niveau(Math.max(...fs.map(f=>diff(TODAY,prevu(f)))));
   const lignes=fs.map(f=>`- Facture ${f.num} du ${fr(f.date)} : ${eur(reste(f))}`).join('\n');
   const obj=[,'Rappel – facture(s) en attente de règlement','2e relance – factures impayées','Mise en demeure de payer'][nv]+' – '+c.nom;
-  const corps=[,`Bonjour,\n\nSauf erreur de notre part, nous n'avons pas encore reçu le règlement de :\n${lignes}\n\nTotal restant dû : ${eur(tot)}.\n\nIl s'agit peut-être d'un simple oubli : pourriez-vous procéder au règlement, ou nous indiquer la date prévue ? Si le paiement a été effectué entre-temps, merci de ne pas tenir compte de ce message.\n\nBien cordialement,\n`,
+  const corps=[,tplRelance(fs,false).replace(/\n\nCordialement,\n\n.*$/,'\n\nCordialement,\n'),
    `Bonjour,\n\nMalgré notre précédent rappel, les factures suivantes restent impayées :\n${lignes}\n\nTotal restant dû : ${eur(tot)}.\n\nNous vous remercions de régulariser cette situation sous 8 jours, ou de nous contacter si un point bloque le paiement.\n\nBien cordialement,\n`,
    `Madame, Monsieur,\n\nMalgré nos relances, les factures suivantes demeurent impayées :\n${lignes}\n\nTotal restant dû : ${eur(tot)}.\n\nNous vous mettons en demeure de régler cette somme sous 8 jours à compter de la réception du présent courrier. À défaut, nous nous réservons le droit d'engager toute procédure de recouvrement. Conformément à l'article L441-10 du Code de commerce, des pénalités de retard ainsi qu'une indemnité forfaitaire de 40 € pour frais de recouvrement sont exigibles.\n\nVeuillez agréer, Madame, Monsieur, nos salutations distinguées.\n`][nv]+'\n'+S.params.signature;
   const href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent(obj)}&body=${encodeURIComponent(corps)}`;
@@ -526,7 +530,7 @@ function pdfForfaits(){const A=attribution(FM),L=actifs(FM).map(fo=>({fo,m:fmo(f
    `<table><thead><tr><th>Envoyée</th><th>Client</th><th>Désignation</th><th class="n">Montant HT</th><th>Facture EBP</th><th>Commentaires</th></tr></thead><tbody>${L.map(({fo,m,e})=>`<tr><td>${m.envoyee?'✔ le '+fr(m.envoyeeLe):'☐ non'}</td><td>${esc(fo.client)}</td><td>${esc(fo.designation)}</td><td class="n">${eur(num(fo.ht))}</td><td>${esc(m.num||e?.num||'')}</td><td>${esc(m.com||'')}</td></tr>`).join('')}</tbody></table>`)}
 /* ---------- Envoi des e-mails depuis facturation@ ---------- */
 const lireB64=file=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(file)});
-function formEnvoi({titre,clientNom,to,subject,text,ref,type,onSent,pdfOblig}){
+function formEnvoi({titre,clientNom,to,subject,text,textFn,ref,type,onSent,pdfOblig,suite}){if(textFn)text=textFn(false);
   const c=clientNom?clientDe(clientNom):null;
   open(`<h3>${esc(titre)}</h3><p class="mut">Envoi depuis ${esc(FROM)}. Une copie est gardée dans les « Messages envoyés » de cette boîte.</p><form class="form" id="fenv">
    <label>À <span class="mut">(plusieurs adresses : séparez par une virgule)</span><input name="to" required value="${esc(to||'')}" placeholder="compta@client.fr"></label>
@@ -536,7 +540,10 @@ function formEnvoi({titre,clientNom,to,subject,text,ref,type,onSent,pdfOblig}){
    <label>Message<textarea name="text" required style="min-height:200px">${esc(text)}</textarea></label>
    <label>Facture(s) en PDF ${pdfOblig?'':'<span class="mut">(facultatif)</span>'}<input type="file" name="pdf" accept="application/pdf,.pdf" multiple ${pdfOblig?'required':''}></label>
    <p id="envErr" style="color:var(--coral);font-weight:600"></p>
-   <div class="tools"><button class="btn p" id="envOk">Envoyer</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
+   <div class="tools"><button class="btn p" id="envOk">Envoyer</button><button type="button" class="btn" data-close>Annuler</button>${suite?'<button type="button" class="btn" id="envSkip">Passer ce client</button>':''}</div></form>`);
+  if(suite)$('#envSkip').onclick=()=>{close();setTimeout(suite,200)};
+  if(textFn){const ta=$('#fenv textarea[name=text]');let edit=false;ta.addEventListener('input',()=>edit=true);
+    $('#fenv input[name=pdf]').addEventListener('change',ev=>{if(!edit)ta.value=textFn(ev.target.files.length>0)})}
   $('#fenv').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),err=$('#envErr'),btn=$('#envOk');
     if(!navigator.onLine){err.textContent='Pas de connexion internet : l\'e-mail n\'est pas parti.';return}
     const files=[...e.target.pdf.files];if(files.some(f=>f.size>8*1024*1024)){err.textContent='Un PDF dépasse 8 Mo.';return}
@@ -546,16 +553,36 @@ function formEnvoi({titre,clientNom,to,subject,text,ref,type,onSent,pdfOblig}){
       const{data,error}=await SB.functions.invoke('envoi-email',{body:{to,cc:fd.get('cc'),subject:fd.get('subject'),text:fd.get('text'),attachments,type,ref}});
       if(error){let b={};try{b=await error.context.json()}catch(_){}throw Object.assign(new Error(b.error||error.message),{code:b.code})}
       if(c&&fd.get('memo')){c.email=to.split(/[,;\s]+/)[0]}
-      onSent&&onSent({to,le:TODAY,par:USER?.email,pieces:files.map(f=>f.name)});save();close();render();toast('E-mail envoyé à '+to);
+      onSent&&onSent({to,le:TODAY,par:USER?.email,pieces:files.map(f=>f.name),pj:files.length>0});save();close();render();toast('E-mail envoyé à '+to);if(suite)setTimeout(suite,400);
     }catch(x){btn.disabled=false;btn.textContent='Envoyer';
       err.textContent=x.code==='no_smtp'?'La boîte facturation@ n\'est pas encore reliée à l\'appli (voir Réglages). L\'e-mail n\'est pas parti.':x.code==='auth'?'Google refuse la connexion de facturation@ : le mot de passe d\'application est à vérifier. L\'e-mail n\'est pas parti.':x.code==='bad_to'?'Adresse e-mail invalide.':'L\'e-mail n\'est pas parti : '+x.message}};
 }
 const corpsFacture=(num,date,ttc,extra)=>`Bonjour,\n\nVeuillez trouver ci-joint notre facture n° ${num}${date?' du '+fr(date):''}${ttc?' d\'un montant de '+eur(ttc)+' TTC':''}${extra?' '+extra:''}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`;
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const moisF=f=>{const d=D(f.date);return MOIS[d.getMonth()]+' '+d.getFullYear()};
+const deM=w=>/^[aeiouyhâàéèêîôû]/i.test(w)?'d’':'de ';
+const estForfait=f=>/^FF/i.test(f.num);
+const nomSig=()=>(S.params.noms||{})[USER?.email]||((USER?.email||'').startsWith('m.marwa')?'Marwa METAWIA':(USER?.email||'').split('@')[0].split('.').reverse().map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(' '));
+const ligneF=f=>`* ${estForfait(f)?`Facture ${deM(moisF(f))}${moisF(f)}`:`Facture n° ${f.num} du ${fr(f.date)}`} : ${eur(reste(f)>0.005?reste(f):num(f.ttc))} TTC`;
+const pjF=f=>estForfait(f)?`la facture du mois ${deM(moisF(f))}${moisF(f)}`:`la facture n° ${f.num} du ${fr(f.date)}`;
+const tplEnvoi=L=>`Bonjour,\n\n${L.length===1?`Veuillez trouver en pièce jointe ${pjF(L[0])}.`:`Veuillez trouver en pièce jointe les factures suivantes :\n\n${L.map(ligneF).join('\n')}`}\n\nJe reste à votre disposition pour tout complément d'information et vous remercie par avance pour votre prompt règlement.\n\nCordialement,\n\n${nomSig()}`;
+const tplRelance=(L,pj)=>{const tri=[...L].sort((a,b)=>a.date<b.date?-1:1),nouv=pj?tri[tri.length-1]:null;let liste=pj?tri.slice(0,-1):tri;if(!liste.length)liste=tri;
+  return `Bonjour,\n\n${nouv?`Veuillez trouver en pièce jointe ${pjF(nouv)}.\n\n`:''}Pour faire un point sur la situation, ${liste.length>1?'les factures suivantes apparaissent':'la facture suivante apparaît'} à ce jour en attente de règlement :\n\n${liste.map(ligneF).join('\n')}\n\nPourriez-vous, s’il vous plaît, nous informer de ${liste.length>1?'leur':'sa'} situation et nous communiquer une date prévisionnelle de règlement ?\n\nNous vous remercions par avance pour votre retour.\n\nCordialement,\n\n${nomSig()}`};
+const objetF=(L,rel)=>{const c=client(L[0].clientId).nom;const ff=L.every(estForfait),ms=[...new Set(L.map(moisF))];
+  if(rel)return `Factures en attente de règlement – ${c}`;
+  return (L.length===1?(estForfait(L[0])?`Facture ${moisF(L[0])}`:`Facture n° ${L[0].num}`):ff&&ms.length<=3?`Factures ${ms.join(', ')}`:`Factures ${L.map(f=>f.num).join(', ')}`)+` – ${c}`};
+function envoiSelection(type){const L=S.factures.filter(f=>FSEL.has(f.id)&&!f.promesse);if(!L.length)return;
+  const byC={};L.forEach(f=>(byC[f.clientId]=byC[f.clientId]||[]).push(f));const file=Object.values(byC);let i=0;
+  const next=()=>{if(i>=file.length){FSEL.clear();render();return}const fs=file[i++],c=client(fs[0].clientId),rel=type==='relance';
+    formEnvoi({titre:(rel?'Relance':'Envoi de facture')+' – '+c.nom+(file.length>1?` (${i}/${file.length})`:''),clientNom:c.nom,to:c.email,subject:objetF(fs,rel),
+      textFn:rel?(pj=>tplRelance(fs,pj)):(()=>tplEnvoi(fs)),type:rel?'relance':'facture',ref:fs.map(f=>f.num).join(','),pdfOblig:!rel,suite:i<file.length?next:()=>{FSEL.clear();render()},
+      onSent:x=>fs.forEach(f=>{if(rel)(f.relances=f.relances||[]).push({date:TODAY,niveau:1,envoyeeA:x.to,par:x.par});else f.envois=(f.envois||[]).concat(x);if(rel&&!f.suivi)f.suivi='relance'})})};
+  next()}
 function envoyerFacture(f){const c=client(f.clientId);
-  formEnvoi({titre:'Envoyer la facture '+f.num,clientNom:c.nom,to:c.email,subject:`Facture n° ${f.num} – MADY PROCLEAN`,text:corpsFacture(f.num,f.date,num(f.ttc)),type:'facture',ref:f.num,pdfOblig:true,
+  formEnvoi({titre:'Envoyer la facture '+f.num,clientNom:c.nom,to:c.email,subject:objetF([f],false),textFn:()=>tplEnvoi([f]),type:'facture',ref:f.num,pdfOblig:true,
     onSent:x=>{f.envois=(f.envois||[]).concat(x)}})}
 function envoyerForfait(fo){const m=fmo(fo.id,FM),A=attribution(FM),n=m.num||A[fo.id]?.num||'',c=clientDe(fo.client),f=A[fo.id];
-  formEnvoi({titre:'Envoyer la facture du forfait – '+fo.client,clientNom:fo.client,to:c?.email||'',subject:`Facture n° ${n||'…'} – MADY PROCLEAN – ${moisTxt(FM)}`,text:corpsFacture(n||'…',f?.date,f?num(f.ttc):0,`correspondant à la prestation de ${fo.designation.toLowerCase()} – ${moisTxt(FM)}`),type:'forfait',ref:n,pdfOblig:true,
+  formEnvoi({titre:'Envoyer la facture du forfait – '+fo.client,clientNom:fo.client,to:c?.email||'',subject:`Facture ${moisTxt(FM)} – ${fo.client}`,text:`Bonjour,\n\nVeuillez trouver en pièce jointe la facture du mois ${deM(moisTxt(FM))}${moisTxt(FM)}.\n\nJe reste à votre disposition pour tout complément d'information et vous remercie par avance pour votre prompt règlement.\n\nCordialement,\n\n${nomSig()}`,type:'forfait',ref:n,pdfOblig:true,
     onSent:x=>{const k=fo.id+':'+FM;S.fmois[k]={...(S.fmois[k]||{}),num:n||S.fmois[k]?.num||'',envoyee:true,envoyeeLe:TODAY,par:USER?.email,envoiA:x.to}}})}
 /* ---------- Fichier Excel « Factures en attente de règlement » ---------- */
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -694,7 +721,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
-  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
+  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
@@ -704,6 +731,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(t.id==='analyse')analyse(parseCSV($('#paste').value));else if(t.id==='doImp')doImport();else if(t.id==='ranalyse')analyseRegl(parseCSV($('#rpaste').value));else if(t.id==='rImp')importRegl();
   else if(t.id==='copyJ')navigator.clipboard?.writeText(JSON.stringify(S)).then(()=>toast('Sauvegarde copiée : collez-la dans un fichier texte'),()=>{$('#json').value=JSON.stringify(S);toast('Copiez le texte affiché')});
   else if(t.id==='restJ')ask('Remplacer toutes les données par cette sauvegarde ?',()=>{try{const o=JSON.parse($('#json').value);if(!o.factures)throw 0;S=upgrade(o);save();render();toast('Sauvegarde restaurée')}catch(_){toast('Texte de sauvegarde invalide')}});
+  else if(t.id==='saveNom'){S.params.noms={...(S.params.noms||{}),[USER.email]:$('#monNom').value.trim()};save();toast('Nom enregistré')}
   else if(t.id==='saveSig'){S.params.signature=$('#sig').value;save();toast('Signature enregistrée')}
 });
 $('#main').addEventListener('input',e=>{if(e.target.id==='q'){filt.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
@@ -711,6 +739,8 @@ const dateIncomplete=t=>t.type==='date'&&t.value&&+t.value.slice(0,4)<2000;
 function refocus(sel){requestAnimationFrame(()=>{const el=sel&&document.querySelector(sel);if(el){el.focus();try{el.select?.()}catch(_){}}})}
 const selDe=t=>{for(const k of['f','ip','ir'])if(t.dataset[k])return `[data-${k}="${CSS.escape(t.dataset[k])}"]`;return t.id?'#'+t.id:null};
 $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplete(t))return;const focusSel=t.type==='date'||t.type==='text'?selDe(t):null;
+  if(t.dataset.fsel){t.checked?FSEL.add(t.dataset.fsel):FSEL.delete(t.dataset.fsel);render();return}
+  if(t.id==='fAll'){listeFactures().filter(f=>!f.promesse).forEach(f=>t.checked?FSEL.add(f.id):FSEL.delete(f.id));render();return}
   if(t.dataset.f){const k=t.dataset.f;filt[k]=t.value;
     if((['rd1','rd2'].includes(k)&&t.value)||(k==='ecart'&&t.value&&t.value!=='sans')){if(filt.st==='ouvertes'){filt.st='';toast('Statut passé sur « Toutes » pour voir les factures réglées')}}
     render();refocus(focusSel)}
