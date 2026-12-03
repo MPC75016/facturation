@@ -722,7 +722,7 @@ function render(){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+view));
   $('#main').innerHTML=V[view]();header();
 }
-document.addEventListener('toggle',e=>{if(e.target.id==='fbox')FOPEN=e.target.open},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='fbox')FOPEN=e.target.open;if(e.target.id==='ivbox')IVOPEN=e.target.open},true);
 window.addEventListener('hashchange',()=>{if(USER)render()});
 $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.pay)formPay(S.factures.find(f=>f.id===d.pay));else if(d.edit)formFacture(S.factures.find(f=>f.id===d.edit));
@@ -731,7 +731,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
-  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
+  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
@@ -744,11 +744,12 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(t.id==='saveNom'){S.params.noms={...(S.params.noms||{}),[USER.email]:$('#monNom').value.trim()};save();toast('Nom enregistré')}
   else if(t.id==='saveSig'){S.params.signature=$('#sig').value;save();toast('Signature enregistrée')}
 });
-$('#main').addEventListener('input',e=>{if(e.target.id==='q'){filt.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
+$('#main').addEventListener('input',e=>{if(e.target.id==='ivq'){IVF.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#ivq');q.focus();q.setSelectionRange(p,p);return}if(e.target.id==='q'){filt.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#q');q.focus();q.setSelectionRange(p,p)}});
 const dateIncomplete=t=>t.type==='date'&&t.value&&+t.value.slice(0,4)<2000;
 function refocus(sel){requestAnimationFrame(()=>{const el=sel&&document.querySelector(sel);if(el){el.focus();try{el.select?.()}catch(_){}}})}
 const selDe=t=>{for(const k of['f','ip','ir'])if(t.dataset[k])return `[data-${k}="${CSS.escape(t.dataset[k])}"]`;return t.id?'#'+t.id:null};
 $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplete(t))return;const focusSel=t.type==='date'||t.type==='text'?selDe(t):null;
+  if(t.dataset.if){IVF[t.dataset.if]=t.value;render();refocus(`[data-if="${t.dataset.if}"]`);return}
   if(t.dataset.fsel){t.checked?FSEL.add(t.dataset.fsel):FSEL.delete(t.dataset.fsel);render();return}
   if(t.id==='fAll'){listeFactures().filter(f=>!f.promesse).forEach(f=>t.checked?FSEL.add(f.id):FSEL.delete(f.id));render();return}
   if(t.dataset.f){const k=t.dataset.f;filt[k]=t.value;
@@ -794,6 +795,7 @@ async function loadInterv(){IV_LOAD=true;IV_ERR='';if(location.hash==='#afacture
   catch(e){IV_ERR=!navigator.onLine||/fetch|network/i.test(e.message||'')?(INTERV?'Hors ligne : liste lue dans Notion le '+new Date(INTERV_AT).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+'. Les actions qui cochent Notion attendront le retour d\'internet.':'Hors ligne : la liste Notion n\'a jamais été chargée sur cet ordinateur.'):e.code==='no_token'?'La clé de l\'intégration Notion n\'est pas encore enregistrée dans Supabase (voir Réglages).':/object_not_found|restricted|unauthorized/i.test(e.code||'')?'Notion refuse l\'accès : la base « Planning d\'interventions » doit être partagée avec l\'intégration (menu ••• › Connexions).':'Lecture de Notion impossible : '+e.message}
   IV_LOAD=false;if(location.hash==='#afacturer')render()}
 async function notionCocher(id,action){if(!navigator.onLine)throw new Error('pas de connexion internet');const{error}=await SB.functions.invoke('notion-interventions',{body:{action,page_id:id}});if(error){let b={};try{b=await error.context.json()}catch(_){}throw new Error(b.error||error.message)}}
+const IVF0={q:'',cl:'',type:'',etat:'',suivi:'',d1:'',d2:'',com:'',ebp:'',tri:'date'};let IVF={...IVF0},IVOPEN=false;
 V.afacturer=()=>{
   if(!INTERV&&!IV_LOAD&&!IV_ERR){setTimeout(loadInterv);return '<p class="mut">Lecture de Notion…</p>'}
   const head=`<div class="tools"><button class="btn p" id="ivLoad" ${IV_LOAD?'disabled':''}>${IV_LOAD?'Lecture de Notion…':'Actualiser depuis Notion'}</button>
@@ -804,11 +806,33 @@ V.afacturer=()=>{
     <p class="mut">Interventions de la base Notion « Planning d'interventions » dont la case « 🔁 Facturation » n'est pas cochée. Les heures sont estimées à partir des horaires saisis.</p>`;
   if(!INTERV)return head;
   const all=INTERV.filter(it=>!vide(it)),nv=INTERV.length-all.length;
-  const L=all.filter(it=>{const s=suiviI(it.id).statut,e=etatN(it)[0];
-    if(fI==='toutes')return true;if(fI==='facturee'||fI==='non_facturable'||fI==='tarif_demande'||fI==='a_facturer')return s===fI;
-    if(s==='facturee'||s==='non_facturable')return false;if(fI==='actives')return true;
-    return {pret:'Prête à facturer',valid:'Attend la validation direction',nontraite:'Pas encore traitée',futur:'À venir'}[fI]===e}).sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
-  return head+`<p class="mut">${L.length} intervention${L.length>1?'s':''}${nv?` · ${nv} fiche(s) vide(s) masquée(s)`:''}</p>`+(L.length?`<table class="stack"><thead><tr><th></th><th>Date</th><th>Client</th><th>Prestation</th><th>Heures</th><th>Notion</th><th>Suivi facturation</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(it=>{
+  const F=IVF,q=norm(F.q);
+  const L=all.filter(it=>{const s=suiviI(it.id),e=etatN(it)[0];
+    if(fI!=='toutes'){if(['facturee','non_facturable','tarif_demande','a_facturer'].includes(fI)){if(s.statut!==fI)return false}
+      else{if(s.statut==='facturee'||s.statut==='non_facturable')return false;if(fI!=='actives'&&({pret:'Prête à facturer',valid:'Attend la validation direction',nontraite:'Pas encore traitée',futur:'À venir'}[fI]!==e))return false}}
+    if(F.cl&&!it.clients.includes(F.cl))return false;if(F.type&&!it.types.includes(F.type))return false;
+    if(F.etat&&e!==F.etat)return false;if(F.suivi&&s.statut!==F.suivi)return false;
+    if(F.d1&&(!it.date||it.date<F.d1))return false;if(F.d2&&(!it.date||it.date>F.d2))return false;
+    if(F.com==='avec'&&!s.com)return false;if(F.com==='sans'&&s.com)return false;
+    if(F.ebp==='oui'&&!candidats(it).length)return false;if(F.ebp==='non'&&candidats(it).length)return false;
+    return !q||norm([it.presta,it.clients.join(' '),it.types.join(' '),it.description,it.horaires,s.com,s.note,s.numFacture].join(' ')).includes(q)});
+  const hr=it=>heures(it)?.h||0;
+  L.sort({date:(a,b)=>(a.date||'9')<(b.date||'9')?-1:1,recent:(a,b)=>(a.date||'')<(b.date||'')?1:-1,client:(a,b)=>(a.clients[0]||'~').localeCompare(b.clients[0]||'~'),heures:(a,b)=>hr(b)-hr(a)}[F.tri]||(()=>0));
+  const nfI=Object.keys(IVF0).filter(k=>k!=='tri'&&k!=='q'&&IVF[k]!==IVF0[k]).length;
+  const opt=(arr,k)=>arr.map(v=>`<option ${IVF[k]===v?'selected':''}>${esc(v)}</option>`).join('');
+  const panneau=`<div class="tools"><input id="ivq" type="search" placeholder="Rechercher client, prestation, description, commentaire…" value="${esc(F.q)}" style="min-width:300px"></div>
+   <details class="card" id="ivbox" ${IVOPEN||nfI?'open':''}><summary style="cursor:pointer"><b>Filtres et tri</b>${nfI?` · <span style="color:var(--coral)">${nfI} filtre(s) actif(s)</span>`:''}</summary>
+   <div class="form" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:0">
+    <label>Client<select data-if="cl"><option value="">Tous</option>${opt([...new Set(all.flatMap(it=>it.clients).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),'cl')}</select></label>
+    <label>Type de prestation<select data-if="type"><option value="">Tous</option>${opt([...new Set(all.flatMap(it=>it.types))].sort(),'type')}</select></label>
+    <label>État dans Notion<select data-if="etat"><option value="">Tous</option>${opt(['Prête à facturer','Attend la validation direction','Pas encore traitée','À venir'],'etat')}</select></label>
+    <label>Suivi facturation<select data-if="suivi"><option value="">Tous</option>${Object.entries(IST).map(([k,l])=>`<option value="${k}" ${IVF.suivi===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <label>Date d'intervention du<input type="date" data-if="d1" value="${esc(F.d1)}"></label><label>Date d'intervention au<input type="date" data-if="d2" value="${esc(F.d2)}"></label>
+    <label>Commentaire<select data-if="com"><option value="">Tous</option><option value="avec" ${F.com==='avec'?'selected':''}>Avec commentaire</option><option value="sans" ${F.com==='sans'?'selected':''}>Sans commentaire</option></select></label>
+    <label>Facture EBP possible<select data-if="ebp"><option value="">Toutes</option><option value="oui" ${F.ebp==='oui'?'selected':''}>Oui (à vérifier)</option><option value="non" ${F.ebp==='non'?'selected':''}>Non</option></select></label>
+    <label>Trier par<select data-if="tri">${[['date','Date (anciennes d\'abord)'],['recent','Date (récentes d\'abord)'],['client','Client (A → Z)'],['heures','Heures (plus gros)']].map(([v,l])=>`<option value="${v}" ${F.tri===v?'selected':''}>${l}</option>`).join('')}</select></label>
+    <div style="align-self:end"><button type="button" class="btn" id="ivReset">Effacer les filtres</button></div></div></details>`;
+  return head+panneau+`<p class="mut">${L.length} intervention${L.length>1?'s':''}${nv?` · ${nv} fiche(s) vide(s) masquée(s)`:''}</p>`+(L.length?`<table class="stack"><thead><tr><th></th><th>Date</th><th>Client</th><th>Prestation</th><th>Heures</th><th>Notion</th><th>Suivi facturation</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(it=>{
     const s=suiviI(it.id),e=etatN(it),h=heures(it),cand=candidats(it);
     return `<tr><td><input type="checkbox" data-sel="${esc(it.id)}" ${SEL.has(it.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner"></td><td>${it.date?fr(it.date):'<span class="mut">sans date</span>'}</td><td><b>${esc(it.clients.join(' / ')||'Client non renseigné')}</b></td>
     <td>${esc(it.presta)}${it.types.length?`<br><span class="mut">${esc(it.types.join(', '))}</span>`:''}${it.description?`<br><span class="mut">${esc(it.description.slice(0,140))}${it.description.length>140?'…':''}</span>`:''}</td>
