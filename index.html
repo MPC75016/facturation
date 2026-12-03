@@ -126,8 +126,8 @@ const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
 const key=s=>norm(s).replace(/[^a-z0-9]+/g,' ').trim();
 const groupeAlias=nom=>{const k=key(nom);return (S.params.alias||[]).find(a=>a.m&&k.includes(key(a.m)))?.g||''};
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
-const eur=n=>(Math.round(n*100)/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
-const eur0=n=>Math.round(n).toLocaleString('fr-FR')+' €';
+const eur=n=>(Math.round(n*100)/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}).replace(/[\u202f\u2009]/g,'\u00a0');
+const eur0=n=>Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u2009]/g,'\u00a0')+'\u00a0€';
 const iso=d=>{const z=new Date(d);z.setMinutes(z.getMinutes()-z.getTimezoneOffset());return z.toISOString().slice(0,10)};
 const TODAY=iso(new Date());
 const D=s=>new Date(s+'T12:00:00');
@@ -231,7 +231,7 @@ const svg=$('#chart');
 function draw(){
   const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
   const {b,after}=buckets(),max=Math.max(1,...b.map(x=>x.v)),small=W<520,pl=small?6:58,pb=26,pt=22,bw=(W-pl-6)/b.length;let h='';
-  if(!small)for(let i=0;i<=3;i++){const y=pt+(H-pt-pb)*(1-i/3);h+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.15)"/><text x="${pl-8}" y="${y+4}" text-anchor="end" fill="#e6f5c8" font-size="12">${esc((Math.round(max*i/3/100)/10).toLocaleString('fr-FR')+' k')}</text>`}
+  if(!small)for(let i=0;i<=3;i++){const y=pt+(H-pt-pb)*(1-i/3);h+=`<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.15)"/><text x="${pl-8}" y="${y+4}" text-anchor="end" fill="#e6f5c8" font-size="12">${esc((Math.round(max*i/3/100)/10).toLocaleString('fr-FR').replace(/[\u202f\u2009]/g,'\u00a0')+' k')}</text>`}
   b.forEach((x,i)=>{const bh=(H-pt-pb)*x.v/max,X=pl+i*bw+bw*.14,w=bw*.72,y=H-pb-bh;
     h+=`<rect x="${X}" y="${y}" width="${w}" height="${Math.max(bh,x.v?2:0)}" rx="3" fill="${x.late?'#ff6f59':'#e6f5c8'}"><title>${esc(x.l+' : '+eur(x.v))}</title></rect>`;
     if(x.v&&!small&&bw>46)h+=`<text x="${X+w/2}" y="${y-6}" text-anchor="middle" fill="#fff" font-size="11">${esc((Math.round(x.v/100)/10).toLocaleString('fr-FR')+' k')}</text>`;
