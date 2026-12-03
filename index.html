@@ -242,6 +242,14 @@ const ro=new ResizeObserver(draw);ro.observe($('#fig'));
 
 /* ---------- Vues ---------- */
 const V={};
+function parJour(){const fin=addDays(TODAY,30),m={};let retard=0;
+  for(const f of attendues()){const p=prevu(f);if(p<TODAY){retard+=reste(f);continue}if(p<=fin)(m[p]=m[p]||[]).push(f)}
+  const js=Object.keys(m).sort();if(!js.length&&!retard)return '';
+  return `<h2 style="margin-top:28px">Encaissements prévus jour par jour</h2><p class="mut">30 prochains jours, hors factures bloquées. Cliquez sur une date pour voir ses factures.</p>
+   <table class="stack"><thead><tr><th>Date</th><th class="n">Factures</th><th class="n">Montant prévu</th></tr></thead><tbody>
+   ${retard?`<tr><td><button class="lnk" data-jour="retard" style="color:var(--coral)">Déjà en retard</button></td><td class="n">${attendues().filter(f=>prevu(f)<TODAY).length}</td><td class="n" style="color:var(--coral)">${eur(retard)}</td></tr>`:''}
+   ${js.map(j=>`<tr><td><button class="lnk" data-jour="${j}">${esc(D(j).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'}))}</button></td><td class="n">${m[j].length}</td><td class="n"><b>${eur(somme(m[j]))}</b></td></tr>`).join('')}
+   <tr class="st"><td><b>Total 30 jours</b></td><td class="n">${js.reduce((a,j)=>a+m[j].length,0)}</td><td class="n"><b>${eur(js.reduce((a,j)=>a+somme(m[j]),0))}</b></td></tr></tbody></table>`}
 function fiabilite(){const lim=addDays(TODAY,-90);
   const L=factures().map(f=>({f,r:dateReelle(f),e:ecartJ(f)})).filter(x=>x.r&&!x.r.approx&&x.e!==null&&x.r.d>=lim);
   if(!L.length)return `<h2 style="margin-top:28px">Fiabilité des prévisions</h2><p class="mut">Saisissez les dates de règlement réelles dans l'onglet Factures : l'appli comparera avec les dates prévues et ajustera les prochaines prévisions client par client.</p>`;
@@ -264,6 +272,7 @@ V.tableau=()=>{
    ${bl.length?`<h2 style="margin-top:28px">Factures bloquées</h2><p class="mut">Exclues du prévisionnel et des relances automatiques.</p><table><tbody>${bl.map(x=>`<tr><td>${esc(x.l)} <span class="mut">(${x.n})</span></td><td class="n">${eur(x.v)}</td></tr>`).join('')}</tbody></table>`:''}</section>
    <section><h2>Par groupe de clients</h2><p class="mut">Restant dû, part en retard sur la date prévue et part bloquée.</p>
    <table class="stack"><thead><tr><th>Groupe</th><th class="n">Restant dû</th><th class="n">En retard</th><th class="n">Bloqué</th></tr></thead><tbody>${gr.map(x=>`<tr><td>${esc(x.g)}<br><span class="mut">${esc(regleTxt(regle(x.g)))}</span></td><td class="n">${eur(x.v)}</td><td class="n" ${x.l?'style="color:var(--coral);font-weight:600"':''}>${eur(x.l)}</td><td class="n">${eur(x.b)}</td></tr>`).join('')}</tbody></table>
+   ${parJour()}
    ${fiabilite()}
    <p style="margin-top:24px"><a class="btn p" href="#relances">Voir les relances à faire</a></p></section></div>`;
 };
@@ -295,7 +304,12 @@ V.factures=()=>{
   const L=listeFactures(),nf=nbFiltres(),payees=L.filter(f=>ecartJ(f)!==null),moyE=payees.length?Math.round(payees.reduce((a,f)=>a+ecartJ(f),0)/payees.length):null;
   return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, groupe, observation" value="${esc(filt.q)}" style="min-width:260px">
    ${fSel('st','',[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']]).replace(/<\/?label>/g,'')}
+   <label class="mut" style="display:flex;gap:6px;align-items:center">Date prévue le <input type="date" id="pjour" value="${filt.pd1&&filt.pd1===filt.pd2?esc(filt.pd1):''}"></label>
    <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="xlsListe">Excel de cette liste</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier « Factures en attente »</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button></div>
+${(()=>{const sel=S.factures.filter(f=>FSEL.has(f.id)),T=sel.length?sel:L,per=filt.pd1&&filt.pd1===filt.pd2?'prévus le '+fr(filt.pd1):filt.pd1||filt.pd2?'prévus '+(filt.pd1?'du '+fr(filt.pd1)+' ':'')+(filt.pd2?'au '+fr(filt.pd2):''):'';
+   return `<div class="card" style="display:flex;flex-wrap:wrap;gap:24px;align-items:baseline;background:var(--panel)"><div><div class="mut" style="font-size:13px">${sel.length?'Sélection':'Liste affichée'}${per?' · encaissements '+esc(per):''}</div><b style="font:700 clamp(24px,3vw,34px) 'Inter Tight',sans-serif;color:var(--ink)">${eur(somme(T))}</b></div>
+    <div><div class="mut" style="font-size:13px">Factures</div><b style="font-size:20px">${T.length}</b></div><div><div class="mut" style="font-size:13px">Clients</div><b style="font-size:20px">${new Set(T.map(f=>f.clientId)).size}</b></div>
+    <div><div class="mut" style="font-size:13px">Montant TTC d'origine</div><b style="font-size:20px">${eur(T.reduce((a,f)=>a+num(f.ttc),0))}</b></div>${somme(T.filter(bloque))?`<div><div class="mut" style="font-size:13px">dont bloqué</div><b style="font-size:20px">${eur(somme(T.filter(bloque)))}</b></div>`:''}</div>`})()}
  ${FSEL.size?`<div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-color:var(--g)"><b>${FSEL.size} facture(s) sélectionnée(s)</b> · ${new Set(S.factures.filter(f=>FSEL.has(f.id)).map(f=>f.clientId)).size} client(s) · ${eur(somme(S.factures.filter(f=>FSEL.has(f.id))))}
     <button class="btn p" id="sendSel">Envoyer la facture (+ rappel des anciennes)</button><button class="btn" id="relSel">Relancer seulement</button><button class="btn" id="selNone">Désélectionner</button><span class="mut">Un e-mail par client, avec vos modèles.</span></div>`:''}
    <details class="card" id="fbox" ${FOPEN||nf?'open':''}><summary style="cursor:pointer"><b>Filtres et tri</b>${nf?` · <span style="color:var(--coral)">${nf} filtre(s) actif(s)</span>`:''}</summary>
@@ -738,7 +752,8 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
-  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
+  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
+  else if(d.jour){filt={...FILT0,st:''};if(d.jour==='retard'){filt.st='En retard'}else{filt.pd1=filt.pd2=d.jour;filt.st='ouvertes'}FOPEN=false;location.hash='#factures'}else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
@@ -757,6 +772,7 @@ function refocus(sel){requestAnimationFrame(()=>{const el=sel&&document.querySel
 const selDe=t=>{for(const k of['f','ip','ir'])if(t.dataset[k])return `[data-${k}="${CSS.escape(t.dataset[k])}"]`;return t.id?'#'+t.id:null};
 $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplete(t))return;const focusSel=t.type==='date'||t.type==='text'?selDe(t):null;
   if(t.dataset.if){IVF[t.dataset.if]=t.value;render();refocus(`[data-if="${t.dataset.if}"]`);return}
+  if(t.id==='pjour'){filt.pd1=filt.pd2=t.value;render();refocus('#pjour');return}
   if(t.dataset.fsel){t.checked?FSEL.add(t.dataset.fsel):FSEL.delete(t.dataset.fsel);render();return}
   if(t.id==='fAll'){listeFactures().filter(f=>!f.promesse).forEach(f=>t.checked?FSEL.add(f.id):FSEL.delete(f.id));render();return}
   if(t.dataset.f){const k=t.dataset.f;filt[k]=t.value;
