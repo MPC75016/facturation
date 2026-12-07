@@ -201,6 +201,9 @@ window.addEventListener('online',()=>{if(USER)flush().then(()=>refresh(true))});
 window.addEventListener('focus',()=>refresh(false));setInterval(()=>{if(document.visibilityState==='visible')refresh(false)},120000);
 const journal=(action,detail)=>{SB?.from('journal').insert({action,detail}).then(()=>{},()=>{})};
 /* ---------- Calculs ---------- */
+const CODERE=/code (du )?client|n[°o]\.? ?(de |du )?client|numero (de |du )?client|code tiers|compte client|ref(erence)?\.? client|^client$/;
+const normCode=v=>String(v??'').trim().toUpperCase();
+const cliLab=c=>c.code?c.nom+' ('+c.code+')':c.nom;
 const client=id=>S.clients.find(c=>c.id===id)||{nom:'?',groupe:'Autres',email:''};
 const groupes=()=>[...new Set([...Object.keys(S.params.regles),...S.clients.map(c=>c.groupe)])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
 const regle=g=>S.params.regles[g]||S.params.regles['Autres']||{jours:30,fdm:false,jour:0};
@@ -325,7 +328,7 @@ function listeFactures(){const q=norm(filt.q),F=filt;
     if((F.rd1||F.rd2)&&!r)return false;if(F.rd1&&r.d<F.rd1)return false;if(F.rd2&&r.d>F.rd2)return false;
     if(F.min!==''&&tt<num(F.min))return false;if(F.max!==''&&tt>num(F.max))return false;
     if(F.ecart){const e=ecartJ(f);if(F.ecart==='sans'?e!==null:e===null)return false;if(F.ecart==='retard'&&!(e>0))return false;if(F.ecart==='alheure'&&!(e<=0))return false;if(F.ecart==='retard15'&&!(e>15))return false}
-    return !q||norm(f.num+' '+c.nom+' '+c.groupe+' '+(f.obs||'')).includes(q)});
+    return !q||norm(f.num+' '+c.nom+' '+(c.code||'')+' '+c.groupe+' '+(f.obs||'')).includes(q)});
   const cmp={prevue:(a,b)=>prevu(a)<prevu(b)?-1:prevu(a)>prevu(b)?1:0,reelle:(a,b)=>(dateReelle(b)?.d||'')<(dateReelle(a)?.d||'')?-1:1,date:(a,b)=>(b.date||'')<(a.date||'')?-1:1,
     client:(a,b)=>client(a.clientId).nom.localeCompare(client(b.clientId).nom),reste:(a,b)=>reste(b)-reste(a),ecart:(a,b)=>(ecartJ(b)??-1e9)-(ecartJ(a)??-1e9)}[F.tri]||(()=>0);
   return L.sort(cmp)}
@@ -333,7 +336,7 @@ const fIn=(k,l,type='date',extra='')=>`<label>${l}<input type="${type}" data-f="
 const fSel=(k,l,opts)=>`<label>${l}<select data-f="${k}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${filt[k]===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 V.factures=()=>{
   const L=listeFactures(),nf=nbFiltres(),payees=L.filter(f=>ecartJ(f)!==null),moyE=payees.length?Math.round(payees.reduce((a,f)=>a+ecartJ(f),0)/payees.length):null;
-  return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, groupe, observation" value="${esc(filt.q)}" style="min-width:260px">
+  return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, n° client, groupe, observation" value="${esc(filt.q)}" style="min-width:260px">
    ${fSel('st','',[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']]).replace(/<\/?label>/g,'')}
    <label class="mut" style="display:flex;gap:6px;align-items:center">Date prévue le <input type="date" id="pjour" value="${filt.pd1&&filt.pd1===filt.pd2?esc(filt.pd1):''}"></label>
    <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="xlsListe">Excel de cette liste</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier « Factures en attente »</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button></div>
@@ -357,7 +360,7 @@ ${(()=>{const sel=S.factures.filter(f=>FSEL.has(f.id)),T=sel.length?sel:L,per=fi
     <div style="align-self:end"><button type="button" class="btn" id="fReset">Effacer les filtres</button></div></div></details>
    <p class="mut">${L.length} ligne${L.length>1?'s':''} · reste dû ${eur(somme(L))} · montant TTC ${eur(L.reduce((a,f)=>a+num(f.ttc),0))}${moyE!==null?` · écart moyen entre date prévue et règlement réel : ${moyE>0?'+':''}${moyE} j`:''}. Date prévue : saisie, sinon « habitude » du client (apprise de ses derniers règlements réels et des dates que vous saisissez), sinon « règle » du groupe. Une date réelle marquée ≈ est celle de l'import qui a constaté le paiement : corrigez-la dans « Modifier ».</p>
    ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th><input type="checkbox" id="fAll" title="Tout sélectionner" style="min-height:auto" ${L.length&&L.every(f=>FSEL.has(f.id))?'checked':''}></th><th>N°</th><th>Client</th><th>Date facture</th><th class="n">Montant TTC</th><th class="n">Reste dû</th><th>Date prévisionnelle</th><th>Date de règlement réelle</th><th class="n">Écart</th><th>Statut</th><th>Observations</th><th></th></tr></thead><tbody>
-   ${L.map(f=>{const st=statut(f),c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return `<tr><td>${f.promesse?'':`<input type="checkbox" data-fsel="${f.id}" ${FSEL.has(f.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner">`}</td><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${esc(c.groupe)}</span></td><td>${fr(f.date)}</td><td class="n">${f.promesse?'':eur(num(f.ttc))}</td><td class="n"><b>${eur(reste(f))}</b></td>
+   ${L.map(f=>{const st=statut(f),c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return `<tr><td>${f.promesse?'':`<input type="checkbox" data-fsel="${f.id}" ${FSEL.has(f.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner">`}</td><td><b>${esc(f.promesse?'Promesse':f.num)}</b></td><td>${esc(c.nom)}<br><span class="mut">${c.code?esc(c.code)+' · ':''}${esc(c.groupe)}</span></td><td>${fr(f.date)}</td><td class="n">${f.promesse?'':eur(num(f.ttc))}</td><td class="n"><b>${eur(reste(f))}</b></td>
    <td><input type="date" class="dIn" data-ip="${f.id}" value="${esc(f.prevu||(bloque(f)?'':prevu(f)))}" aria-label="Date prévisionnelle de règlement"><br><span class="mut" style="font-size:13px">${bloque(f)&&!f.prevu?'bloquée':esc(origine(f))}</span></td>
    <td><input type="date" class="dIn" data-ir="${f.id}" value="${esc(r?.d||'')}" aria-label="Date de règlement réelle"><br><span class="mut" style="font-size:13px">${r?(r.approx?'≈ approximative':r.partiel?'règlement partiel':'réglée'):'à saisir au paiement'}</span></td>
    <td class="n">${e===null?'':`<b style="color:${e>0?'var(--coral)':'var(--ok)'}">${e>0?'+':''}${e} j</b>`}</td>
@@ -365,9 +368,9 @@ ${(()=>{const sel=S.factures.filter(f=>FSEL.has(f.id)),T=sel.length?sel:L,per=fi
    <td style="white-space:nowrap">${st!=='Payée'&&!f.promesse?`<button class="btn s p" data-pay="${f.id}">Encaisser</button> `:''}<button class="btn s" data-edit="${f.id}">Modifier</button>${f.promesse?'':`<br><button class="btn s" data-sendf="${f.id}" style="margin-top:4px">Envoyer au client</button>`}${f.envois?.length?`<br><span class="mut" style="font-size:13px">envoyée le ${fr(f.envois[f.envois.length-1].le)}</span>`:''}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty">Aucune facture ne correspond.</div>`}`;
 };
 function xlsxListe(){const L=listeFactures();
-  const head=['N° document','Date facture','Nom du client','Groupe','Total Net HT','Montant TTC','Solde dû','Date prévisionnelle de règlement','Origine de la date','Date de règlement réelle','Écart (jours)','Statut','Suivi','Observations / Commentaires'];
-  const rows=L.map(f=>{const c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return[['s',f.promesse?'':f.num],['d',f.promesse?'':f.date],['s',c.nom],['s',c.groupe],['e',f.promesse||!num(f.ht)?'':r2(num(f.ht))],['e',f.promesse?'':r2(num(f.ttc))],['e',reste(f)],['d',bloque(f)&&statut(f)!=='Payée'?'':prevu(f)],['s',origine(f)],['d',r?r.d:''],['n',e===null?'':e],['s',statut(f)+(r?.approx?' (date réelle approximative)':'')],['s',f.suivi?SUIVI[f.suivi]?.l:''],['s',f.obs||'']]});
-  xlsxSimple(head,rows,[16,13,40,26,14,14,14,18,16,18,12,22,26,50],`Factures – liste filtrée au ${fr(TODAY).replace(/\//g,'.')}.xlsx`,[6]);toast(`Excel créé : ${L.length} lignes`)}
+  const head=['N° document','Date facture','Nom du client','N° client','Groupe','Total Net HT','Montant TTC','Solde dû','Date prévisionnelle de règlement','Origine de la date','Date de règlement réelle','Écart (jours)','Statut','Suivi','Observations / Commentaires'];
+  const rows=L.map(f=>{const c=client(f.clientId),r=dateReelle(f),e=ecartJ(f);return[['s',f.promesse?'':f.num],['d',f.promesse?'':f.date],['s',c.nom],['s',c.code||''],['s',c.groupe],['e',f.promesse||!num(f.ht)?'':r2(num(f.ht))],['e',f.promesse?'':r2(num(f.ttc))],['e',reste(f)],['d',bloque(f)&&statut(f)!=='Payée'?'':prevu(f)],['s',origine(f)],['d',r?r.d:''],['n',e===null?'':e],['s',statut(f)+(r?.approx?' (date réelle approximative)':'')],['s',f.suivi?SUIVI[f.suivi]?.l:''],['s',f.obs||'']]});
+  xlsxSimple(head,rows,[16,13,40,12,26,14,14,14,18,16,18,12,22,26,50],`Factures – liste filtrée au ${fr(TODAY).replace(/\//g,'.')}.xlsx`,[7]);toast(`Excel créé : ${L.length} lignes`)}
 V.relances=()=>{
   const L=ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).sort((a,b)=>a.date<b.date?-1:1);
   if(!L.length)return `<div class="empty"><h2>Aucune relance à faire</h2><p>Aucune facture non bloquée n'a dépassé sa date de paiement prévue.</p></div>`;
@@ -375,7 +378,7 @@ V.relances=()=>{
   const nSel=L.filter(f=>RSEL.has(f.id)).length;
   return `<div class="tools"><button class="btn p" id="pdfRel">${nSel?`PDF des ${nSel} facture(s) sélectionnée(s)`:'PDF de toutes les relances'}</button><button class="btn" id="relAll">Tout sélectionner</button>${nSel?'<button class="btn" id="relNone">Tout désélectionner</button>':''}<span class="mut">${L.length} facture(s) à relancer</span></div><p class="mut">Factures dont la date prévue est dépassée, hors factures bloquées. Niveau conseillé selon le retard sur la date prévue : amiable jusqu'à 14 jours, 2e relance de 15 à 29 jours, mise en demeure à partir de 30 jours. L'e-mail est préparé ; c'est vous qui l'envoyez depuis ${esc(FROM)}.</p>`+
    Object.entries(byC).sort((a,b)=>somme(b[1])-somme(a[1])).map(([cid,fs])=>{const c=client(cid),j=Math.max(...fs.map(f=>diff(TODAY,prevu(f)))),dern=fs.flatMap(f=>f.relances||[]).sort((a,b)=>a.date<b.date?1:-1)[0];
-    return `<div class="card"><div class="tools" style="justify-content:space-between;margin:0"><div><h3>${esc(c.nom)}</h3><span class="mut">${esc(c.groupe)} · ${esc(c.email||'e-mail à renseigner')}${dern?` · dernière : ${esc(NIV[dern.niveau])} le ${fr(dern.date)}`:''}</span></div>
+    return `<div class="card"><div class="tools" style="justify-content:space-between;margin:0"><div><h3>${esc(c.nom)}</h3><span class="mut">${c.code?'N° client '+esc(c.code)+' · ':''}${esc(c.groupe)} · ${esc(c.email||'e-mail à renseigner')}${dern?` · dernière : ${esc(NIV[dern.niveau])} le ${fr(dern.date)}`:''}</span></div>
     <div><b style="color:var(--coral)">${eur(somme(fs))}</b> <button class="btn s p" data-mail="${esc(cid)}">${esc(NIV[niveau(j)])}</button></div></div>
     <label class="mut" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-rcli="${esc(cid)}" ${fs.every(f=>RSEL.has(f.id))?'checked':''} style="min-height:auto"> Sélectionner toutes les factures de ce client</label>
     <table class="stack" style="margin-top:6px"><thead><tr><th></th><th>N°</th><th>Date facture</th><th>Prévu le</th><th>Retard</th><th class="n">Reste dû</th><th>Observations</th></tr></thead><tbody>${fs.map(f=>`<tr><td><input type="checkbox" data-rsel="${esc(f.id)}" ${RSEL.has(f.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner"></td><td>${esc(f.num)}</td><td>${fr(f.date)}</td><td>${fr(prevu(f))}</td><td>${diff(TODAY,prevu(f))} j</td><td class="n">${eur(reste(f))}</td><td><input type="text" data-iobs="${esc(f.id)}" value="${esc(f.obs||'')}" placeholder="Ajouter une observation…" aria-label="Observations" style="min-width:200px;width:100%"></td></tr>`).join('')}</tbody></table></div>`}).join('');
@@ -391,8 +394,8 @@ V.clients=()=>`<h2>Règles de paiement par groupe</h2>
  <div class="tools" style="margin-top:12px"><input id="alM" placeholder="Ex. chik chill creteil"><select id="alG">${groupes().map(g=>`<option>${esc(g)}</option>`).join('')}</select><button class="btn" id="addAl">Ajouter</button><button class="btn" id="applyAl">Appliquer aux clients sans groupe</button></div>
  <h2 style="margin-top:32px">Clients</h2>
  <div class="tools"><button class="btn p" id="addC">Nouveau client</button><span class="mut">Les clients sont créés à l'import EBP. Renseignez l'e-mail de comptabilité pour les relances.</span></div>
- ${S.clients.length?`<table class="stack"><thead><tr><th>Client</th><th>Groupe</th><th>Habitude de paiement</th><th>E-mail compta</th><th class="n">Restant dû</th><th></th></tr></thead><tbody>
- ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.groupe)}</td><td>${(hc=>hc?esc(habitTxt(hc))+`<br><span class="mut" style="font-size:13px">${esc(hc.src)}</span>`:'<span class="mut">règle du groupe</span>')(habitClient(key(c.nom)))}</td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
+ ${S.clients.length?`<table class="stack"><thead><tr><th>Client</th><th>N° client</th><th>Groupe</th><th>Habitude de paiement</th><th>E-mail compta</th><th class="n">Restant dû</th><th></th></tr></thead><tbody>
+ ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.code||'')}</td><td>${esc(c.groupe)}</td><td>${(hc=>hc?esc(habitTxt(hc))+`<br><span class="mut" style="font-size:13px">${esc(hc.src)}</span>`:'<span class="mut">règle du groupe</span>')(habitClient(key(c.nom)))}</td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
 let imp=null;
 V.import=()=>`<div class="card" style="border-color:var(--g)"><h2>Importer les règlements reçus</h2>
  <p>Dans EBP, ouvrez la liste des <b>règlements clients</b>, sélectionnez les lignes (Ctrl + A), copiez (Ctrl + C) et collez ici. Vous pouvez aussi choisir un fichier Excel ou CSV de cette liste. Chaque règlement est rattaché aux factures citées dans « Libellé/Référence » ; la date de règlement réelle est enregistrée et les prévisions des mois suivants sont recalculées. Les lignes déjà importées sont reconnues et ignorées.</p>
@@ -426,7 +429,7 @@ const ask=(msg,ok)=>{open(`<h3>${esc(msg)}</h3><div class="tools" style="margin-
 function formFacture(f){
   const n=!f;f=f||{id:uid(),num:'',clientId:S.clients[0]?.id||'',date:TODAY,ht:'',ttc:'',paiements:[],relances:[],prevu:'',suivi:'',obs:''};
   open(`<h3>${n?'Nouvelle facture':esc(f.promesse?'Promesse de paiement':'Facture '+f.num)}</h3><form class="form" id="ff">
-   <div class="two"><label>N° de facture<input name="num" required value="${esc(f.num)}"></label><label>Client<select name="clientId" required>${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<option value="${c.id}" ${c.id===f.clientId?'selected':''}>${esc(c.nom)}</option>`).join('')}</select></label></div>
+   <div class="two"><label>N° de facture<input name="num" required value="${esc(f.num)}"></label><label>Client<select name="clientId" required>${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<option value="${c.id}" ${c.id===f.clientId?'selected':''}>${esc(cliLab(c))}</option>`).join('')}</select></label></div>
    <div class="two"><label>Date de facture<input type="date" name="date" required value="${esc(f.date)}"></label><label>Montant TTC (€)<input name="ttc" inputmode="decimal" required value="${esc(String(f.ttc).replace('.',','))}"></label></div>
    <div class="two"><label>Date prévisionnelle de règlement <span class="mut">(vide = règle du groupe)</span><input type="date" name="prevu" value="${esc(f.prevu)}"></label><label>Suivi<select name="suivi">${Object.entries(SUIVI).map(([k,x])=>`<option value="${k}" ${k===(f.suivi||'')?'selected':''}>${esc(x.l)}${x.b?' (bloquant)':''}</option>`).join('')}</select></label></div>
    <label>Observations<input name="obs" value="${esc(f.obs)}"></label>
@@ -450,11 +453,11 @@ function formPay(f){
 function formClient(c){
   const n=!c;c=c||{id:uid(),nom:'',groupe:'Autres',email:''};
   open(`<h3>${n?'Nouveau client':esc(c.nom)}</h3><form class="form" id="fc">
-   <label>Nom (comme dans EBP)<input name="nom" required value="${esc(c.nom)}"></label>
+   <div class="two"><label>Nom (comme dans EBP)<input name="nom" required value="${esc(c.nom)}"></label><label>N° client EBP<input name="code" value="${esc(c.code||'')}" placeholder="ex. CL00012"></label></div>
    <div class="two"><label>Groupe<select name="groupe">${groupes().map(g=>`<option ${g===c.groupe?'selected':''}>${esc(g)}</option>`).join('')}</select></label><label>E-mail comptabilité<input type="email" name="email" value="${esc(c.email)}"></label></div>
    <div class="two"><label>Paie le jour <span class="mut">(vide = appris automatiquement ; 31 = fin de mois)</span><input name="hd" inputmode="numeric" value="${esc((S.params.habitudes||{})[key(c.nom)]?.appris==='saisi'?S.params.habitudes[key(c.nom)].d:'')}" placeholder="${esc(habitClient(key(c.nom))?'auto : '+habitTxt(habitClient(key(c.nom))):'')}"></label><label>du mois<select name="hk">${[[0,'de la facture'],[1,'suivant'],[2,'2e mois suivant']].map(([v,l])=>`<option value="${v}" ${num((S.params.habitudes||{})[key(c.nom)]?.k??1)===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
    <div class="tools"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
-  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const ancien=key(c.nom);Object.assign(c,{nom:d.nom.trim(),groupe:d.groupe,email:d.email.trim()});S.params.habitudes=S.params.habitudes||{};if(S.params.habitudes[ancien]?.appris==='saisi'||ancien!==key(c.nom))delete S.params.habitudes[ancien];if(String(d.hd).trim())S.params.habitudes[key(c.nom)]={k:num(d.hk),d:Math.min(31,Math.max(1,num(d.hd))),appris:'saisi'};
+  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const ancien=key(c.nom);Object.assign(c,{nom:d.nom.trim(),code:normCode(d.code),groupe:d.groupe,email:d.email.trim()});S.params.habitudes=S.params.habitudes||{};if(S.params.habitudes[ancien]?.appris==='saisi'||ancien!==key(c.nom))delete S.params.habitudes[ancien];if(String(d.hd).trim())S.params.habitudes[key(c.nom)]={k:num(d.hk),d:Math.min(31,Math.max(1,num(d.hd))),appris:'saisi'};
     if(n)S.clients.push(c);save();close();render();toast('Client enregistré')};
 }
 function mail(cid){
@@ -506,12 +509,16 @@ function parseCSV(t){
 }
 const pDate=v=>{if(typeof v==='number'&&v>20000&&v<80000)return iso(new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5+12*36e5));
   const s=String(v||'').trim();let m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''};
-const FIELDS=[['prev','Date prévisionnelle',/previs/],['num','N° document',/^n[°o]|numero|document|piece|^facture$/],['date','Date',/^date$|^date (de )?(la )?(facture|piece|document)$/],['client','Client',/client|raison sociale|tiers/],
+const FIELDS=[['prev','Date prévisionnelle',/previs/],['num','N° document',/^n[°o]|numero|document|piece|^facture$/],['date','Date',/^date$|^date (de )?(la )?(facture|piece|document)$/],['code','N° client',CODERE],['client','Nom du client',/nom (du )?client|raison sociale|client|tiers|^nom$/],
  ['ht','Total HT',/\bht\b/],['ttc','Total TTC',/ttc|net a payer/],['solde','Solde dû',/solde|reste/],['groupe','Groupe',/groupe/],['obs','Observations',/observ|comment/]];
 function analyse(rows){
   rows=rows.filter(r=>r.some(x=>String(x).trim()!==''));if(rows.length<2){$('#impRes').innerHTML='<p style="color:var(--coral)">Aucune ligne trouvée.</p>';return}
   let hi=rows.findIndex(r=>r.filter(x=>FIELDS.some(([,,re])=>re.test(norm(x)))).length>=3);if(hi<0)hi=0;
-  const h=rows[hi].map(norm),map={},used=new Set();FIELDS.forEach(([k,,re])=>{const i=h.findIndex((x,j)=>!used.has(j)&&re.test(x));if(i>=0){map[k]=i;used.add(i)}});
+  const h=rows[hi].map(norm),map={},used=new Set();
+  {let i=h.findIndex(x=>CODERE.test(x)&&x!=='client'&&!/nom/.test(x));if(i<0&&h.some(x=>/nom (du )?client/.test(x)))i=h.indexOf('client');if(i>=0){map.code=i;used.add(i)}}
+  FIELDS.forEach(([k,,re])=>{if(k==='code')return;const i=h.findIndex((x,j)=>!used.has(j)&&re.test(x));if(i>=0){map[k]=i;used.add(i)}});
+  if(map.code!==undefined&&map.client===undefined){map.client=map.code;delete map.code}
+  if(map.code!==undefined){const vs=rows.slice(hi+1,hi+40).map(r=>String(r[map.code]??'').trim()).filter(Boolean);if(vs.length&&vs.filter(v=>/\s/.test(v)&&v.length>12).length>vs.length/2&&map.client!==undefined){const t=map.code;map.code=map.client;map.client=t}}
   imp={rows:rows.slice(hi+1),head:rows[hi].map(String),map};
   $('#impRes').innerHTML=`<div class="card"><h3>Correspondance des colonnes</h3><p class="mut">${imp.rows.length} lignes lues. Vérifiez puis importez.</p><div class="form" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${FIELDS.map(([k,l])=>`<label>${esc(l)}<select data-map="${k}"><option value="">— aucune —</option>${imp.head.map((x,i)=>`<option value="${i}" ${map[k]===i?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`).join('')}</div>
    <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 14px"><input type="checkbox" id="complet" checked style="min-height:auto;margin-top:4px"> <span>Ce fichier est la liste complète des factures en attente : les factures déjà dans l'appli qui n'y figurent plus sont considérées comme payées (encaissement daté du jour), et les anciennes promesses sont remplacées.</span></label>
@@ -527,7 +534,7 @@ function doImport(){
     const numero=String(g(r,'num')||'').trim(),cn=String(g(r,'client')||'').trim(),solde=num(g(r,'solde')!==''?g(r,'solde'):g(r,'ttc'));
     if(/total/i.test(String(g(r,'prev')))||/total/i.test(numero)||!cn||!solde){skip++;continue}
     const grp=String(g(r,'groupe')||'').trim()||groupeAlias(cn);
-    let c=S.clients.find(x=>norm(x.nom)===norm(cn));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:''};S.clients.push(c)}else if(grp)c.groupe=grp;
+    const cc=normCode(g(r,'code'));let c=(cc&&S.clients.find(x=>x.code===cc))||S.clients.find(x=>norm(x.nom)===norm(cn)&&(!cc||!x.code));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:'',code:cc};S.clients.push(c)}else{if(grp)c.groupe=grp;if(cc&&!c.code)c.code=cc}
     if(grp&&!S.params.regles[grp])S.params.regles[grp]={...regle('Autres')};
     const prev=pDate(g(r,'prev')),obs=String(g(r,'obs')||'').trim();
     if(!numero){const date=pDate(g(r,'date'))||prev||TODAY;S.factures.push({id:uid(),num:'Promesse',promesse:true,clientId:c.id,date,ttc:solde,paiements:[],relances:[],prevu:prev,suivi:'',obs:obs||'Promesse de paiement (ligne sans n° de facture)'});prom++;continue}
@@ -549,7 +556,7 @@ function doImport(){
 }
 
 function exporter(){const q=norm(filt.q);
-  const L=S.factures.filter(f=>{const c=client(f.clientId),st=statut(f);if(filt.st==='ouvertes'&&st==='Payée')return false;if(filt.st&&filt.st!=='ouvertes'&&st!==filt.st)return false;if(filt.g&&c.groupe!==filt.g)return false;return !q||norm(f.num+' '+c.nom+' '+(f.obs||'')).includes(q)}).sort((a,b)=>prevu(a)<prevu(b)?-1:1);
+  const L=S.factures.filter(f=>{const c=client(f.clientId),st=statut(f);if(filt.st==='ouvertes'&&st==='Payée')return false;if(filt.st&&filt.st!=='ouvertes'&&st!==filt.st)return false;if(filt.g&&c.groupe!==filt.g)return false;return !q||norm(f.num+' '+c.nom+' '+(c.code||'')+' '+(f.obs||'')).includes(q)}).sort((a,b)=>prevu(a)<prevu(b)?-1:1);
   const cell=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const n2=v=>String(r2(num(v))).replace('.',',');
   const rows=[['N° document','Date','Nom du client','Groupe','Total Net HT','Solde dû','Date prévisionnelle de règlement','Origine de la date','Statut','Observations']].concat(L.map(f=>{const c=client(f.clientId);return[f.promesse?'':f.num,fr(f.date),c.nom,c.groupe,f.ht?n2(f.ht):'',n2(reste(f)),bloque(f)?'':fr(prevu(f)),bloque(f)?'':f.prevu?'saisie':srcPrev(f),statut(f),f.obs||'']}));
   const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Factures en attente de reglement au ${fr(TODAY).replace(/\//g,'.')}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Fichier exporté')}
@@ -739,13 +746,13 @@ function candidatsRef(ref,ck){const pre=ref.p?[ref.p]:['FF','FI','FP'],d=ref.d,d
   return{num:exist||list[0]||null,connue:!!exist,doute:!(ref.p&&d.length===10)}}
 let RIMP=null;
 function analyseRegl(rows){rows=rows.filter(r=>r.some(x=>String(x).trim()));
-  const hi=rows.findIndex(r=>r.map(norm).some(x=>x==='client')&&r.map(norm).some(x=>/libelle|reference/.test(x)));
+  const hi=rows.findIndex(r=>r.map(norm).some(x=>x==='client'||/nom (du )?client/.test(x))&&r.map(norm).some(x=>/libelle|reference/.test(x)));
   if(hi<0){$('#rRes').innerHTML='<p style="color:var(--coral)">Titres introuvables : il faut au moins les colonnes Client, Montant, Date et Libellé/Référence.</p>';return}
-  const h=rows[hi].map(norm),ix=re=>h.findIndex(x=>re.test(x)),iC=ix(/^client$/),iM=ix(/^montant$/),iD=ix(/^date$/),iMo=ix(/moyen|mode/),iL=ix(/libelle|reference/);
+  const h=rows[hi].map(norm),ix=re=>h.findIndex(x=>re.test(x)),iC=h.findIndex(x=>/nom (du )?client/.test(x))>=0?h.findIndex(x=>/nom (du )?client/.test(x)):ix(/^client$/),iM=ix(/^montant$/),iD=ix(/^date$/),iMo=ix(/moyen|mode/),iL=ix(/libelle|reference/),iK=h.findIndex(x=>CODERE.test(x)&&x!=='client'&&!/nom/.test(x));
   const deja=new Set((S.regl||[]).map(r=>r.id)),L=[];
   for(const r of rows.slice(hi+1)){const montant=num(r[iM]),date=pDate(r[iD]),cl=String(r[iC]||'').trim(),lib=String(r[iL]||'').trim();
     if(!date||!cl||!(montant>0))continue;const id=hash([date,key(cl),montant.toFixed(2),norm(lib)].join('|'));
-    const ck=key(cl),refs=refsDe(lib).map(x=>({...candidatsRef(x,ck),brut:x.p+x.d}));L.push({id,date,client:cl,montant,mode:String(r[iMo]||'Virement').trim(),lib,refs,nouveau:!deja.has(id)})}
+    const ck=key(cl),refs=refsDe(lib).map(x=>({...candidatsRef(x,ck),brut:x.p+x.d}));L.push({id,date,client:cl,code:iK>=0?normCode(r[iK]):'',montant,mode:String(r[iMo]||'Virement').trim(),lib,refs,nouveau:!deja.has(id)})}
   if(!L.length){$('#rRes').innerHTML='<p style="color:var(--coral)">Aucun règlement trouvé.</p>';return}
   const N=L.filter(x=>x.nouveau),sansRef=N.filter(x=>!x.refs.length),douteux=N.filter(x=>x.refs.some(y=>y.doute)),dans=N.filter(x=>x.refs.some(y=>y.connue));
   RIMP=L;const ds=L.map(x=>x.date).sort();
@@ -755,15 +762,15 @@ function analyseRegl(rows){rows=rows.filter(r=>r.some(x=>String(x).trim()));
    ${douteux.length?`<details><summary class="mut">${douteux.length} référence(s) interprétée(s) (préfixe manquant, série abrégée ou faute de frappe) : à vérifier</summary><table><tbody>${douteux.map(x=>`<tr><td>${fr(x.date)}</td><td>${esc(x.client)}</td><td class="mut">${esc(x.lib)}</td><td>→ ${esc(x.refs.map(y=>y.num||'?').join(', '))}</td></tr>`).join('')}</tbody></table></details>`:''}
    <div class="tools" style="margin-top:12px"><button class="btn p" id="rImp" ${N.length?'':'disabled'}>Importer ${N.length} règlement(s)</button></div></div>`}
 function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,auto=0;const touch=new Set(),nonR=[];
-  for(const x of N){const ck=key(x.client);let nums=x.refs.map(y=>y.num).filter(Boolean);
-    if(!nums.length){const f=ouvertes().find(f=>key(client(f.clientId).nom)===ck&&Math.abs(reste(f)-x.montant)<0.02);if(f){nums=[f.num];auto++}else nonR.push(x)}
+  for(const x of N){const ck=key(x.client),memeCli=f=>{const c=client(f.clientId);return x.code&&c.code?c.code===x.code:key(c.nom)===ck};let nums=x.refs.map(y=>y.num).filter(Boolean);
+    if(!nums.length){const f=ouvertes().find(f=>memeCli(f)&&Math.abs(reste(f)-x.montant)<0.02);if(f){nums=[f.num];auto++}else nonR.push(x)}
     let resteAff=x.montant;const aff=[];
-    for(const n of nums){const fs=factures().filter(f=>f.num===n);const f=fs.find(f=>key(client(f.clientId).nom)===ck)||fs[0];if(!f)continue;
+    for(const n of nums){const fs=factures().filter(f=>f.num===n);const f=fs.find(memeCli)||fs[0];if(!f)continue;
       if(!touch.has(f.id)){f.paiements=(f.paiements||[]).filter(p=>p.mode!=='Import EBP'&&!/^Soldée/.test(p.mode||''));touch.add(f.id)}
       if(f.paiements.some(p=>p.regl===x.id))continue;
       const m=Math.min(resteAff,reste(f));if(m<=0.005)continue;
       f.paiements.push({date:x.date,montant:r2(m),mode:x.mode||'Virement',confirmee:true,regl:x.id,ref:x.lib});resteAff=r2(resteAff-m);aff.push({num:n,montant:r2(m)});reste(f)<=0.005?sold++:part++}
-    S.regl.push({id:x.id,date:x.date,client:x.client,montant:x.montant,mode:x.mode,lib:x.lib,nums,affecte:aff})}
+    S.regl.push({id:x.id,date:x.date,client:x.client,code:x.code||'',montant:x.montant,mode:x.mode,lib:x.lib,nums,affecte:aff})}
   S.params.dernierImportRegl=TODAY;HC=null;save();journal('import règlements',{n:N.length,sold,part});RIMP=null;
   $('#rRes').innerHTML=`<div class="card"><h3>Import terminé</h3><p>${N.length} règlement(s) enregistré(s). Factures suivies dans l'appli : <b>${sold}</b> soldée(s), <b>${part}</b> réglée(s) en partie${auto?` ; ${auto} règlement(s) sans n° de facture rattaché(s) grâce au montant`:''}. Les habitudes de paiement ont été recalculées client par client sur leurs derniers règlements.</p>
    ${nonR.length?`<p class="mut">${nonR.length} règlement(s) sans n° de facture n'ont pas pu être rattachés à une facture (ils restent dans l'historique) : ${nonR.slice(0,12).map(x=>esc(x.client)+' '+eur(x.montant)+' le '+fr(x.date)).join(' ; ')}${nonR.length>12?' …':''}</p>`:''}</div>`;
@@ -831,7 +838,7 @@ V.ca=()=>{
    <div class="cafrow"><span class="mut">Période</span>${presets.map(([l,a,b])=>`<button class="chip${CAF.du===a&&CAF.au===b?' on':''}" data-cap="${a}|${b}">${esc(l)}</button>`).join('')}
     <span class="cafsep"></span><label class="mut">du <select id="caDu">${mois.map(k=>`<option value="${k}"${k===CAF.du?' selected':''}>${esc(caNomM(k))}</option>`).join('')}</select></label>
     <label class="mut">au <select id="caAu">${mois.map(k=>`<option value="${k}"${k===CAF.au?' selected':''}>${esc(caNomM(k))}</option>`).join('')}</select></label></div>
-   <div class="cafrow"><span class="mut">Clients</span><input id="caCl" list="caClL" placeholder="Ajouter un client…" style="min-width:240px;min-height:38px;padding:6px 10px"><datalist id="caClL">${listeCl.map(([k,n])=>`<option value="${esc(n)}">`).join('')}</datalist>
+   <div class="cafrow"><span class="mut">Clients</span><input id="caCl" list="caClL" placeholder="Ajouter un client (nom ou n°)…" style="min-width:240px;min-height:38px;padding:6px 10px"><datalist id="caClL">${listeCl.map(([k,n])=>`<option value="${esc(n)}">`).join('')}</datalist>
     ${[...CAF.cl].map(k=>`<span class="chip on">${esc((listeCl.find(x=>x[0]===k)||[,k])[1])}<button data-caclx="${esc(k)}" aria-label="Retirer">×</button></span>`).join('')}
     <select id="caSg" style="min-height:38px;padding:4px 8px"><option value="">Tous les sous-groupes</option>${[...new Set(all.map(l=>l.sg))].sort().map(g=>`<option${CAF.sg===g?' selected':''}>${esc(g)}</option>`).join('')}</select>
     <select id="caTy" style="min-height:38px;padding:4px 8px"><option value="">Toutes prestations</option>${['FF','FI','FP'].map(x=>`<option value="${x}"${CAF.ty===x?' selected':''}>${TL[x]}</option>`).join('')}</select>
@@ -861,7 +868,7 @@ V.ca=()=>{
   ${CAM?caDetail(caMois(CAM)):''}
   <p class="mut" style="margin-top:18px">Montants HT par mois de facture (FF = forfaits, FI = interventions, FP = privat). Chaque avoir est déduit en HT de la facture qu'il annule (si le fichier d'avoirs contient le TTC, l'appli le reconnaît en le comparant à la facture et le ramène en HT). Une facture mal numérotée se corrige dans le détail du mois.</p>`};
 function caEnc(ks,sel){const R=S.regl||[],filt=CAF.cl.size||CAF.sg||CAF.ty;
-  const regl=R.filter(r=>r.date&&(!CAF.cl.size||CAF.cl.has(nomN(r.client))));
+  const cm=caCodeMap(),rk=r=>{const c=r.code||cm.get(nomN(r.client));return c?'#'+c:nomN(r.client)},regl=R.filter(r=>r.date&&(!CAF.cl.size||CAF.cl.has(rk(r))));
   const head=`<section class="card"><div class="row" style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px"><h3>Facturé / encaissé</h3><span class="mut" style="font-size:13px">Facturé TTC du mois (CA HT + TVA 20 %) comparé aux règlements reçus dans le mois</span></div>`;
   if(!R.length)return head+`<p class="mut">Aucun règlement importé pour l'instant. Dans l'onglet <a href="#import">Import EBP</a>, bloc « Importer les règlements reçus », importez la liste des <b>règlements clients</b> d'EBP : l'appli comparera alors chaque mois ce qui a été facturé et ce qui a été réellement encaissé.</p></section>`;
   if(CAF.sg||CAF.ty)return head+`<p class="mut">Comparaison disponible sans filtre de sous-groupe ou de prestation (les règlements ne sont pas ventilés par prestation).</p></section>`;
@@ -877,8 +884,9 @@ let CAF={du:'',au:'',cl:new Set(),sg:'',ty:'',tous:false};
 const caNomM=k=>{const s=D(k+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
 const caShift=(k,n)=>{const d=D(k+'-01');d.setDate(1);d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
 const caRange=(a,b)=>{const o=[];for(let k=a;k<=b&&o.length<60;k=caShift(k,1))o.push(k);return o};
-function caAll(){const out=[],noms=new Map();
-  for(const[k,c]of Object.entries(S.cam))for(const l of c.lignes||[]){const av=isAv(l),cl=av?(avMatch(l)?.c||l.c):l.c,ck=nomN(cl);if(!noms.has(ck))noms.set(ck,String(cl).trim());out.push({k,n:l.n,v:caHT(l),ty:caTypeL(l),sg:sgL(l),ck,av,imp:av?0:impayeL(l)})}
+function caCodeMap(){const m=new Map();for(const c of S.clients)if(c.code)m.set(nomN(c.nom),c.code);for(const c of Object.values(S.cam))for(const l of c.lignes||[])if(l.cc)m.set(nomN(l.c),l.cc);return m}
+function caAll(){const out=[],noms=new Map(),cm=caCodeMap();
+  for(const[k,c]of Object.entries(S.cam))for(const l of c.lignes||[]){const av=isAv(l),src=av?(avMatch(l)||l):l,cl=src.c,code=src.cc||l.cc||cm.get(nomN(cl))||'',ck=code?'#'+code:nomN(cl);if(!noms.has(ck))noms.set(ck,String(cl).trim()+(code?' ('+code+')':''));out.push({k,n:l.n,v:caHT(l),ty:caTypeL(l),sg:sgL(l),ck,av,imp:av?0:impayeL(l)})}
   for(const l of out)l.cn=noms.get(l.ck);return out}
 const caFiltre=(all,a,b)=>all.filter(l=>l.k>=a&&l.k<=b&&(!CAF.cl.size||CAF.cl.has(l.ck))&&(!CAF.sg||l.sg===CAF.sg)&&(!CAF.ty||l.ty===CAF.ty));
 function caSuspect(l,k){if(isAv(l)||String(l.n).slice(0,2)!=='FF'||(S.params.caType||{})[l.n])return false;const u=l.c.toUpperCase();let autres=0,ff=0;
@@ -913,8 +921,8 @@ let SGAPP={};
 function caParse(rows){SGAPP={};const N=x=>String(x??'').trim(),hd=x=>N(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');let H=null;const L=new Map();
   for(const r of rows){
     const hi=r.findIndex(x=>/^n[°o]?\s*(de\s*)?(document|piece|facture)|^numero/.test(hd(x)));
-    if(hi>=0&&!CANUM.test(N(r[hi]))){const f=re=>{for(let j=hi+1;j<=hi+8&&j<r.length;j++)if(re.test(hd(r[j])))return j;return null};const d=f(/^date/),c=f(/client|tiers|raison/),h=f(/net ht|total.*ht|^ht$|montant ht/),g=f(/sous.?groupe/);if(h!=null)H={n:hi,d,c,h,g}}
-    if(H&&r[H.n]!==undefined&&CANUM.test(N(r[H.n]))){const n=N(r[H.n]),ht=num(r[H.h]),cl=N(H.c!=null?r[H.c]:'');L.set(n,{n,d:pDate(H.d!=null?r[H.d]:''),c:cl,ht:r2(ht)});if(H.g!=null&&cl){const g=N(r[H.g]);if(g&&!/^total/i.test(g))SGAPP[cl.toUpperCase()]=SGLIST.find(x=>x.toLowerCase()===g.toLowerCase())||g}
+    if(hi>=0&&!CANUM.test(N(r[hi]))){const f=re=>{for(let j=hi+1;j<=hi+8&&j<r.length;j++)if(re.test(hd(r[j])))return j;return null};const d=f(/^date/),c=f(/nom (du )?client|raison/)??f(/client|tiers/),h=f(/net ht|total.*ht|^ht$|montant ht/),g=f(/sous.?groupe/);let cc=null;for(let j=Math.max(0,hi-8);j<=hi+8&&j<r.length;j++)if(j!==hi&&j!==c&&CODERE.test(hd(r[j]))&&!/nom/.test(hd(r[j]))){cc=j;break}if(h!=null)H={n:hi,d,c,h,g,cc}}
+    if(H&&r[H.n]!==undefined&&CANUM.test(N(r[H.n]))){const n=N(r[H.n]),ht=num(r[H.h]),cl=N(H.c!=null?r[H.c]:''),ccv=H.cc!=null?normCode(r[H.cc]):'';L.set(n,{n,d:pDate(H.d!=null?r[H.d]:''),c:cl,ht:r2(ht),...(ccv?{cc:ccv}:{})});if(H.g!=null&&cl){const g=N(r[H.g]);if(g&&!/^total/i.test(g))SGAPP[cl.toUpperCase()]=SGLIST.find(x=>x.toLowerCase()===g.toLowerCase())||g}
       for(let c=0;c<r.length;c++)if(c!==H.n&&CANUM.test(N(r[c]))&&r[c+3]!==''&&!isNaN(num(r[c+3])))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))});continue}
     for(let c=0;c<r.length;c++)if(CANUM.test(N(r[c]))&&r[c+3]!==''&&r[c+3]!=null&&/^-?[\d\s.,]+$/.test(String(r[c+3]).replace(/[€ ]/g,'').trim()))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))})}
   return [...L.values()]}
@@ -995,7 +1003,7 @@ $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplet
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
   else if(t.id==='caDu'||t.id==='caAu'){CAF[t.id==='caDu'?'du':'au']=t.value;if(CAF.du>CAF.au)CAF[t.id==='caDu'?'au':'du']=t.value;render()}
   else if(t.id==='caSg'){CAF.sg=t.value;render()}else if(t.id==='caTy'){CAF.ty=t.value;render()}
-  else if(t.id==='caCl'){const v=nomN(t.value);if(v&&caAll().some(l=>l.ck===v)){CAF.cl.add(v);render();refocus('#caCl')}}
+  else if(t.id==='caCl'){const v=nomN(t.value),all=caAll(),x=all.find(l=>nomN(l.cn)===v)||all.find(l=>l.ck==='#'+normCode(t.value))||all.find(l=>l.ck===v);if(x){CAF.cl.add(x.ck);render();refocus('#caCl')}else if(v)toast('Client introuvable sur les factures importées')}
   else if(t.dataset.catype){const n=t.dataset.catype,T={...(S.params.caType||{})};delete T[n];S.params.caType=T;const def=caType(n);if(t.value!==def)T[n]=t.value;S.params.caType=T;save();render();toast(T[n]?'Facture '+n+' rangée en '+{FF:'forfait',FI:'intervention',FP:'privat',AU:'autre',AV:'avoir'}[t.value]:'Rangement d\'origine rétabli')}
   else if(t.dataset.casg!==undefined){S.params.caSG={...(S.params.caSG||{}),[t.dataset.casg.trim().toUpperCase()]:t.value};save();render();toast('Sous-groupe enregistré pour ce client')}
   else if((t.id==='caFile'||t.id==='caFileAv')&&t.files[0]){const file=t.files[0],av=t.id==='caFileAv';try{if(/\.xlsx$/i.test(file.name))caImport(await readXlsxAll(await file.arrayBuffer()),av);else{let s=await file.text();if(s.includes(String.fromCharCode(0xFFFD)))s=new TextDecoder('windows-1252').decode(await file.arrayBuffer());caImport(parseCSV(s),av)}}catch(_){toast('Fichier illisible : enregistrez-le en .xlsx ou .csv')}t.value=''}
@@ -1128,7 +1136,7 @@ function rouvrir(id){const s=suiviI(id);ask('Remettre cette intervention « à t
 let FM=TODAY.slice(0,7);
 const moisTxt=m=>D(m+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
 const fmo=(fid,m)=>S.fmois[fid+':'+m]||{};
-const clientDe=nom=>S.clients.find(c=>key(c.nom)===key(nom));
+const clientDe=(nom,code)=>(code&&S.clients.find(c=>c.code&&c.code===code))||S.clients.find(c=>key(c.nom)===key(nom));
 const factEBP=(fo,m)=>factures().filter(f=>/^FF/i.test(f.num)&&f.date&&f.date.slice(0,7)===m&&key(client(f.clientId).nom)===key(fo.client)&&(!fo.ht||!f.ht||Math.abs(num(f.ht)-num(fo.ht))<0.01));
 const actifs=m=>S.forfaits.filter(fo=>fo.actif!==false&&(!fo.debut||fo.debut<=m)&&(!fo.fin||fo.fin>=m));
 function suggestions(){const lim=addDays(TODAY,-75),byC={};
