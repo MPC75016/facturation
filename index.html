@@ -759,14 +759,13 @@ const sgOf=c=>{const u=String(c||'').trim().toUpperCase(),m=S.params.caSG||{};if
 const MOISN=i=>new Date(2000,i,1).toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
 const nomMois=k=>D(k+'-01').toLocaleDateString('fr-FR',{month:'long'});
 function caLignes(k){const c=S.cam[k];if(c&&c.lignes)return{src:'ebp',info:c,L:c.lignes};
-  const L=S.factures.filter(f=>!f.promesse&&f.date&&CANUM.test(f.num||'')&&caMoisDe({n:f.num,d:f.date})===k).map(f=>({n:f.num,d:f.date,c:client(f.clientId).nom,ht:num(f.ht)||r2(num(f.ttc)/1.2)}));
-  return{src:L.length?'appli':'',L}}
+  return{src:'',L:[]}}
 const FBYNUM=()=>{if(!FBYNUM.c||FBYNUM.v!==S.factures){FBYNUM.c=new Map(S.factures.map(f=>[f.num,f]));FBYNUM.v=S.factures}return FBYNUM.c};
 const impayeL=l=>{const f=FBYNUM().get(l.n);if(!f)return 0;const t=num(f.ttc),r=reste(f);return t>0&&r>0?r2(l.ht*Math.min(1,r/t)):0};
 function caMois(k){const{src,info,L}=caLignes(k),t={FF:0,FI:0,FP:0,AU:0,AV:0};let imp=0;for(const l of L){t[caType(l.n)]+=caHT(l);if(!estAvoir(l.n))imp+=impayeL(l)}
   for(const x in t)t[x]=r2(t[x]);return{k,src,info,L,t,tot:r2(t.FF+t.FI+t.FP+t.AU+t.AV),imp:r2(imp),n:L.length}}
 V.ca=()=>{
-  const ks=new Set([...Object.keys(S.cam),...S.factures.filter(f=>CANUM.test(f.num||'')&&f.date).map(f=>caMoisDe({n:f.num,d:f.date}))]);
+  const ks=new Set(Object.keys(S.cam));
   const ans=[...new Set([...ks].map(k=>k.slice(0,4)).concat(String(new Date().getFullYear())))].sort().reverse();if(!ans.includes(CAY))CAY=ans[0];
   const M=Array.from({length:12},(_,i)=>caMois(CAY+'-'+String(i+1).padStart(2,'0'))),cur=TODAY.slice(0,7),avecAU=M.some(m=>m.t.AU),avecAV=M.some(m=>m.t.AV),XC=['FF','FI','FP'].concat(avecAU?['AU']:[],avecAV?['AV']:[]),XL={FF:'Forfaits',FI:'Interventions',FP:'Privat',AU:'Autres',AV:'Avoirs'};
   const pl0=M.filter(m=>m.n&&m.k<cur),plE=pl0.filter(m=>m.src==='ebp'),pleins=plE.length?plE:pl0,tot=r2(M.reduce((a,m)=>a+m.tot,0)),moy=pleins.length?pleins.reduce((a,m)=>a+m.tot,0)/pleins.length:0;
@@ -778,6 +777,7 @@ V.ca=()=>{
   const COL={FF:'var(--g)',FI:'#7fb069',FP:'#e9c46a',AU:'#9aa5b1'};
   return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires mensuel</h2><label class="mut">Année <select id="caY">${ans.map(a=>`<option${a===CAY?' selected':''}>${a}</option>`).join('')}</select></label>
    <label class="btn p" style="cursor:pointer">Importer un mois depuis EBP<input type="file" id="caFile" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" id="caPaste">Coller depuis Excel</button><button class="btn" id="caXls">Exporter (Excel)</button></div>
+  ${M.some(m=>m.n)?'':`<div class="card" style="border-color:var(--g);border-width:2px"><h3>Aucune facture importée pour ${CAY}</h3><p>Cliquez sur <b>« Importer un mois depuis EBP »</b> ci-dessus et choisissez la liste de vos factures (et avoirs) avec les colonnes N° document, Date, Nom du client, Total Net HT. Un fichier peut contenir toute l'année. <b>N'utilisez pas l'onglet « Import EBP »</b> pour ça : il sert seulement au fichier des factures en attente de règlement.</p></div>`}
   <div class="grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px">
    <div class="card" style="margin:0"><div class="mut">CA ${CAY} à ce jour (HT)</div><b style="font-size:22px">${eur(tot)}</b></div>
    <div class="card" style="margin:0"><div class="mut">Moyenne par mois</div><b style="font-size:22px">${eur(moy)}</b><div class="mut">sur ${pleins.length} mois${plE.length?" importés d'EBP":""}</div></div>
@@ -785,12 +785,12 @@ V.ca=()=>{
    <div class="card" style="margin:0"><div class="mut">Part des forfaits</div><b style="font-size:22px">${tot?Math.round(tf/tot*100):0} %</b><div class="mut">le reste : interventions et privat</div></div></div>
   <section class="card"><div class="cabars">${M.map(m=>`<div title="${esc(nomMois(m.k))} : ${eur(m.tot)}" data-camk="${m.k}" style="cursor:pointer">${m.tot?`<b>${Math.round(m.tot/1000)} k€</b>`:''}<span style="display:flex;flex-direction:column-reverse;width:100%;max-width:46px;height:${m.tot/mx*180}px;${m.src==='appli'?'opacity:.6;':''}${m.k===CAM?'outline:2px solid var(--coral);outline-offset:2px;':''}border-radius:5px 5px 0 0;overflow:hidden">${['FF','FI','FP','AU'].map(x=>m.t[x]>0&&m.tot>0?`<i style="height:${m.t[x]/m.tot*100}%;background:${COL[x]};border-radius:0;max-width:none"></i>`:'').join('')}</span></div>`).join('')}</div>
    <div class="calab">${M.map(m=>`<span>${MOISN(m.i??+m.k.slice(5)-1)}</span>`).join('')}</div>
-   <p class="mut" style="margin:10px 0 0;display:flex;gap:14px;flex-wrap:wrap">${XC.filter(x=>x!=='AV').map(x=>[x,XL[x]]).map(([x,l])=>`<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${COL[x]};vertical-align:-1px"></i> ${l}</span>`).join('')}<span>Barre pâle : mois pas encore importé d'EBP (calcul provisoire). Cliquez sur un mois pour le détail.</span></p></section>
+   <p class="mut" style="margin:10px 0 0;display:flex;gap:14px;flex-wrap:wrap">${XC.filter(x=>x!=='AV').map(x=>[x,XL[x]]).map(([x,l])=>`<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${COL[x]};vertical-align:-1px"></i> ${l}</span>`).join('')}<span>Cliquez sur un mois pour le détail.</span></p></section>
   <div class="scroll"><table class="stack"><thead><tr><th>Mois</th>${XC.map(x=>`<th class="n">${XL[x]}</th>`).join('')}<th class="n">Total CA mensuel</th><th class="n">Évolution</th><th class="n">dont impayé</th><th>Source</th></tr></thead><tbody>
    ${M.map((m,i)=>`<tr${m.k>cur?' style="opacity:.55"':''}${m.k===CAM?' style="background:var(--panel)"':''}><td><button class="btn s" data-camk="${m.k}" style="text-transform:capitalize;min-width:110px;justify-content:flex-start">${esc(nomMois(m.k))}</button></td>
     ${XC.map(x=>`<td class="n"${x==='AV'?' style="color:var(--coral)"':''}>${m.t[x]?eur(m.t[x]):''}</td>`).join('')}<td class="n"><b>${m.tot?eur(m.tot):''}</b></td>
     <td class="n">${m.tot&&i&&M[i-1].tot&&m.src==='ebp'&&M[i-1].src==='ebp'?ev(evo(m,M[i-1])):''}</td><td class="n">${m.imp?`<span style="color:var(--coral)">${eur(m.imp)}</span>`:''}</td>
-    <td class="mut">${m.src==='ebp'?'EBP · importé le '+fr(m.info.importeLe):m.src==='appli'?'Provisoire (factures de l\'appli)':''}</td></tr>`).join('')}
+    <td class="mut">${m.src==='ebp'?'EBP · importé le '+fr(m.info.importeLe):m.k<cur?'À importer':''}</td></tr>`).join('')}
    <tr class="st"><td><b>Total ${CAY}</b></td>${XC.map(x=>`<td class="n"><b>${eur(M.reduce((a,m)=>a+m.t[x],0))}</b></td>`).join('')}<td class="n"><b>${eur(tot)}</b></td><td></td><td class="n">${eur(M.reduce((a,m)=>a+m.imp,0))}</td><td></td></tr>
    <tr><td class="mut">Moyenne / mois</td>${XC.map(x=>`<td class="n mut">${pleins.length?eur(pleins.reduce((a,m)=>a+m.t[x],0)/pleins.length):''}</td>`).join('')}<td class="n mut">${eur(moy)}</td><td colspan="3"></td></tr></tbody></table></div>
   <p class="mut">Comme dans votre fichier : <b>Forfaits</b> = factures FF, <b>Interventions</b> = factures FI, <b>Privat</b> = factures FP, montants HT. Les <b>avoirs</b> (n° commençant par A) sont déduits du total. Une facture mal numérotée dans EBP (FF au lieu de FI…) se corrige dans le détail du mois, avec la liste sous son numéro. « dont impayé » = part de ces factures encore due d'après l'onglet Factures (déjà comprise dans le total).</p>
@@ -806,7 +806,7 @@ function caDetail(m){if(!m)return '';const nm=(s=>s[0].toUpperCase()+s.slice(1))
   const bloc=(titre,L)=>L.length?`<h3 style="margin:22px 0 6px">${titre} · ${eur(L.reduce((a,l)=>a+caHT(l),0))} <span class="mut">(${L.length} facture${L.length>1?'s':''})</span></h3><div class="scroll"><table class="stack"><thead><tr><th>N° document</th><th>Date</th><th>Nom du client</th><th class="n">Total Net HT</th><th></th></tr></thead><tbody>${[...L].sort((a,b)=>a.c.localeCompare(b.c)).map(l=>ligne(l,false)).join('')}</tbody></table></div>`:'';
   const nsus=FF.filter(l=>caSuspect(l,m.k)).length;
   return `<div class="tools" id="caDet" style="margin-top:28px"><h2 style="margin-right:auto">Détail de ${esc(nm)} · ${eur(m.tot)} HT</h2>
-   ${nsus?`<span class="tag t-lit">${nsus} facture${nsus>1?'s':''} FF à vérifier</span>`:''}${m.src==='ebp'?`<span class="mut">Importé d'EBP le ${fr(m.info.importeLe)}${m.info.par?' par '+esc(m.info.par):''}</span><button class="btn s d" data-camdel="${m.k}">Retirer l'import</button>`:`<span class="tag t-part">Provisoire : seulement les factures présentes dans l'appli</span>`}</div>
+   ${nsus?`<span class="tag t-lit">${nsus} facture${nsus>1?'s':''} FF à vérifier</span>`:''}${m.src==='ebp'?`<span class="mut">Importé d'EBP le ${fr(m.info.importeLe)}${m.info.par?' par '+esc(m.info.par):''}</span><button class="btn s d" data-camdel="${m.k}">Retirer l'import</button>`:''}</div>
   ${FF.length?`<h3 style="margin:10px 0 6px">Forfaits · ${eur(m.t.FF)} <span class="mut">(${FF.length} factures)</span></h3>
    <div class="grid2" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px">${ordre.map(g=>`<div class="card" style="margin:0;padding:10px"><div class="mut">${esc(g)}</div><b>${eur(G[g].reduce((a,l)=>a+caHT(l),0))}</b><div class="mut">${G[g].length} site${G[g].length>1?'s':''}</div></div>`).join('')}</div>
    <div class="scroll"><table class="stack"><thead><tr><th>N° document</th><th>Date</th><th>Nom du client</th><th>Sous-groupe</th><th class="n">Total Net HT</th><th></th></tr></thead><tbody>
