@@ -1,7 +1,7 @@
 // Mode hors ligne de l'appli Facturation MADY PROCLEAN
 // La page est toujours prise sur internet si possible (mises à jour immédiates),
 // sinon la dernière version enregistrée est utilisée. Les données (Supabase) ne sont jamais mises en cache ici.
-const CACHE = 'facturation-v1-p13';
+const CACHE = 'facturation-v1-p14';
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
 
 self.addEventListener('install', (e) => {
