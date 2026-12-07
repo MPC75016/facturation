@@ -124,7 +124,7 @@ const REGLES0={'Bertrand Franchise':{jours:45,fdm:true,jour:1},'Bertrand Hospita
 const SUIVI={'':{l:'—'},relance:{l:'Relancé'},baseware:{l:'En circulation (Baseware)'},bdc:{l:'Manque bon de commande',b:1},rejet:{l:'Facture rejetée',b:1},refus:{l:'Refus de payer',b:1},recouv:{l:'Recouvrement en cours',b:1},irrec:{l:'Irrécouvrable (liquidation)',b:1},ailleurs:{l:'Payée autrement, à solder',b:1}};
 const detect=o=>{o=norm(o||'');if(!o)return'';if(/liquidation/.test(o))return'irrec';if(/recouv/.test(o))return'recouv';if(/refus/.test(o))return'refus';if(/rejet/.test(o))return'rejet';if(/bdc|bon de commande/.test(o))return'bdc';if(/baseware|circulation/.test(o))return'baseware';if(/paye sur|regle sur/.test(o))return'ailleurs';if(/relanc/.test(o))return'relance';return''};
 const ALIAS0=[{m:'chik chill creteil',g:'Bertrand Franchise'},{m:'chik chill lyon',g:'Bertrand Franchise'},{m:'chik chill velizy',g:'Ludovic'}];
-const DEF=()=>({clients:[],factures:[],regl:[],forfaits:[],fmois:{},interv:{},params:{responsable:'',alias:JSON.parse(JSON.stringify(ALIAS0)),regles:JSON.parse(JSON.stringify(REGLES0)),signature:'Le service facturation\nMADY PROCLEAN\n8 rue Traversière, 92230 Gennevilliers\n'+FROM}});
+const DEF=()=>({clients:[],factures:[],regl:[],forfaits:[],fmois:{},interv:{},cam:{},params:{responsable:'',alias:JSON.parse(JSON.stringify(ALIAS0)),regles:JSON.parse(JSON.stringify(REGLES0)),signature:'Le service facturation\nMADY PROCLEAN\n8 rue Traversière, 92230 Gennevilliers\n'+FROM}});
 let S=DEF(),SB=null,USER=null,SYNC={},HC=null;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -146,8 +146,8 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearT
 
 /* ---------- Données partagées (Supabase) ---------- */
 const SB_URL='https://qtcvidusksxejusyyboy.supabase.co',SB_KEY='sb_publishable_ujdSsOefzOSxMNG353OuKw_c2C3l2Sz';
-const upgrade=o=>{const s=Object.assign(DEF(),o);s.params=Object.assign(DEF().params,o.params||{});s.params.regles=Object.assign({},REGLES0,s.params.regles||{});if(!Array.isArray(s.params.alias))s.params.alias=JSON.parse(JSON.stringify(ALIAS0));s.interv=o.interv||{};s.forfaits=o.forfaits||[];s.fmois=o.fmois||{};s.regl=o.regl||[];return s};
-function snapshot(){const m={};S.clients.forEach(c=>m['client|'+c.id]=c);S.factures.forEach(f=>m['facture|'+f.id]=f);m['param|params']=S.params;S.forfaits.forEach(f=>m['forfait|'+f.id]=f);S.regl.forEach(r=>m['regl|'+r.id]=r);Object.entries(S.fmois).forEach(([k,v])=>m['fmois|'+k]=v);Object.entries(S.interv).forEach(([k,v])=>m['interv|'+k]=v);return m}
+const upgrade=o=>{const s=Object.assign(DEF(),o);s.params=Object.assign(DEF().params,o.params||{});s.params.regles=Object.assign({},REGLES0,s.params.regles||{});if(!Array.isArray(s.params.alias))s.params.alias=JSON.parse(JSON.stringify(ALIAS0));s.interv=o.interv||{};s.forfaits=o.forfaits||[];s.fmois=o.fmois||{};s.regl=o.regl||[];s.cam=o.cam||{};return s};
+function snapshot(){const m={};S.clients.forEach(c=>m['client|'+c.id]=c);S.factures.forEach(f=>m['facture|'+f.id]=f);m['param|params']=S.params;S.forfaits.forEach(f=>m['forfait|'+f.id]=f);S.regl.forEach(r=>m['regl|'+r.id]=r);Object.entries(S.fmois).forEach(([k,v])=>m['fmois|'+k]=v);Object.entries(S.interv).forEach(([k,v])=>m['interv|'+k]=v);Object.entries(S.cam||{}).forEach(([k,v])=>m['cam|'+k]=v);return m}
 let saving=Promise.resolve(),LAST=0;
 const setSync=t=>{const e=$('#syncInfo');if(e)e.textContent=t};
 const CKEY='mady-facturation-cache';
@@ -165,8 +165,8 @@ function flush(){saving=saving.then(async()=>{const now=snapshot(),rows=[];
   cacheSave();setSync('Enregistré · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}).catch(()=>horsLigne());return saving}
 async function load(){
   const all=[];for(let from=0;;from+=1000){const{data,error}=await SB.from('items').select('kind,id,data').eq('deleted',false).range(from,from+999);if(error)throw error;all.push(...data);if(data.length<1000)break}
-  const o={clients:[],factures:[],regl:[],forfaits:[],fmois:{},interv:{}};SYNC={};
-  for(const r of all){if(r.kind==='client')o.clients.push(r.data);else if(r.kind==='facture')o.factures.push(r.data);else if(r.kind==='param'&&r.id==='params')o.params=r.data;else if(r.kind==='interv')o.interv[r.id]=r.data;else if(r.kind==='forfait')o.forfaits.push(r.data);else if(r.kind==='regl')o.regl.push(r.data);else if(r.kind==='fmois')o.fmois[r.id]=r.data;SYNC[r.kind+'|'+r.id]=JSON.stringify(r.data)}
+  const o={clients:[],factures:[],regl:[],forfaits:[],fmois:{},interv:{},cam:{}};SYNC={};
+  for(const r of all){if(r.kind==='client')o.clients.push(r.data);else if(r.kind==='facture')o.factures.push(r.data);else if(r.kind==='param'&&r.id==='params')o.params=r.data;else if(r.kind==='interv')o.interv[r.id]=r.data;else if(r.kind==='forfait')o.forfaits.push(r.data);else if(r.kind==='regl')o.regl.push(r.data);else if(r.kind==='fmois')o.fmois[r.id]=r.data;else if(r.kind==='cam')o.cam[r.id]=r.data;SYNC[r.kind+'|'+r.id]=JSON.stringify(r.data)}
   S=upgrade(o);HC=null;LAST=Date.now();cacheSave();setSync('À jour · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
 }
 async function refresh(force){if(!USER||dlg.classList.contains('on'))return;if(!force&&Date.now()-LAST<60000)return;await saving;
@@ -744,50 +744,105 @@ function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,
    ${nonR.length?`<p class="mut">${nonR.length} règlement(s) sans n° de facture n'ont pas pu être rattachés à une facture (ils restent dans l'historique) : ${nonR.slice(0,12).map(x=>esc(x.client)+' '+eur(x.montant)+' le '+fr(x.date)).join(' ; ')}${nonR.length>12?' …':''}</p>`:''}</div>`;
   header();toast('Règlements importés')}
 
-/* ---------- Chiffre d'affaires mensuel ---------- */
-let CAY=String(new Date().getFullYear());
-const htF=f=>num(f.ht)||r2(num(f.ttc)/1.2);
+/* ---------- Chiffre d'affaires mensuel (méthode du fichier « Chiffre d'affaire mensuel ») ---------- */
+let CAY=String(new Date().getFullYear()),CAM='';
+const CANUM=/^[A-Z]{1,3}\d{8,}$/;
+const CATYPES=[['FF','Forfaits'],['FI','Interventions'],['FP','Privat']];
+const caType=n=>{const p=String(n).slice(0,2);return CATYPES.some(t=>t[0]===p)?p:'AU'};
+const caMoisDe=l=>{const m=String(l.n).match(/^[A-Z]+(\d{4})(\d{2})/);return m&&+m[2]>=1&&+m[2]<=12?m[1]+'-'+m[2]:String(l.d||'').slice(0,7)};
+const SGLIST=['AB','BK','Brasserie Bertrand',"Brendy's",'Hippo','MeatPack','PDF','Volfoni'];
+const sgOf=c=>{const u=String(c||'').trim().toUpperCase(),m=S.params.caSG||{};if(m[u]!==undefined)return m[u]||'Autres';
+  if(/HIPPO/.test(u))return 'Hippo';if(/\bBK\b|BURGER KING/.test(u))return 'BK';if(/\bAB\b|AU BUREAU/.test(u))return 'AB';if(/MEATPACK/.test(u))return 'MeatPack';
+  if(/BRENDY/.test(u))return "Brendy's";if(/VOLFONI/.test(u))return 'Volfoni';if(/HANOI/.test(u))return 'PDF';return 'Autres'};
 const MOISN=i=>new Date(2000,i,1).toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
+const nomMois=k=>D(k+'-01').toLocaleDateString('fr-FR',{month:'long'});
+function caLignes(k){const c=S.cam[k];if(c&&c.lignes)return{src:'ebp',info:c,L:c.lignes};
+  const L=S.factures.filter(f=>!f.promesse&&f.date&&CANUM.test(f.num||'')&&caMoisDe({n:f.num,d:f.date})===k).map(f=>({n:f.num,d:f.date,c:client(f.clientId).nom,ht:num(f.ht)||r2(num(f.ttc)/1.2)}));
+  return{src:L.length?'appli':'',L}}
+const FBYNUM=()=>{if(!FBYNUM.c||FBYNUM.v!==S.factures){FBYNUM.c=new Map(S.factures.map(f=>[f.num,f]));FBYNUM.v=S.factures}return FBYNUM.c};
+const impayeL=l=>{const f=FBYNUM().get(l.n);if(!f)return 0;const t=num(f.ttc),r=reste(f);return t>0&&r>0?r2(l.ht*Math.min(1,r/t)):0};
+function caMois(k){const{src,info,L}=caLignes(k),t={FF:0,FI:0,FP:0,AU:0};let imp=0;for(const l of L){t[caType(l.n)]+=num(l.ht);imp+=impayeL(l)}
+  for(const x in t)t[x]=r2(t[x]);return{k,src,info,L,t,tot:r2(t.FF+t.FI+t.FP+t.AU),imp:r2(imp),n:L.length}}
 V.ca=()=>{
-  const F=factures().filter(f=>f.date);const ans=[...new Set(F.map(f=>f.date.slice(0,4)).concat(String(new Date().getFullYear())))].sort().reverse();
-  if(!ans.includes(CAY))CAY=ans[0];
-  const ebp=S.params.caEbp||{},gs=groupes();
-  const M=Array.from({length:12},(_,i)=>{const k=CAY+'-'+String(i+1).padStart(2,'0'),L=F.filter(f=>f.date.slice(0,7)===k);
-    const ht=r2(L.reduce((a,f)=>a+htF(f),0)),ttc=r2(L.reduce((a,f)=>a+num(f.ttc),0)),enc=r2(L.reduce((a,f)=>a+Math.min(num(f.ttc),paye(f)),0)),e=ebp[k];
-    const g={};for(const f of L){const n=client(f.clientId).groupe||'Autres';g[n]=(g[n]||0)+htF(f)}
-    return{k,i,n:L.length,ht,ttc,enc,reste:r2(L.reduce((a,f)=>a+reste(f),0)),est:L.some(f=>!num(f.ht)),e:e===undefined||e===''?null:num(e),g}});
-  const ret=m=>m.e!=null?m.e:m.ht,mx=Math.max(1,...M.map(ret)),cur=TODAY.slice(0,7);
-  const pass=M.filter(m=>m.k<=cur&&(m.n||m.e!=null)),tot=M.reduce((a,m)=>a+ret(m),0),moy=pass.length?tot/pass.length:0;
-  const best=M.reduce((b,m)=>ret(m)>ret(b)?m:b,M[0]),mk=n=>{const d=D(TODAY);d.setDate(1);d.setMonth(d.getMonth()-n);return iso(d).slice(0,7)},prec=M.find(m=>m.k===mk(1)),avp=M.find(m=>m.k===mk(2));
-  const gU=gs.filter(g=>M.some(m=>m.g[g]));const nm=m=>D(m.k+'-01').toLocaleDateString('fr-FR',{month:'long'});
-  return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires mensuel</h2><label class="mut">Année <select id="caY">${ans.map(a=>`<option${a===CAY?' selected':''}>${a}</option>`).join('')}</select></label><button class="btn" id="caXls">Exporter (Excel)</button></div>
+  const ks=new Set([...Object.keys(S.cam),...S.factures.filter(f=>CANUM.test(f.num||'')&&f.date).map(f=>caMoisDe({n:f.num,d:f.date}))]);
+  const ans=[...new Set([...ks].map(k=>k.slice(0,4)).concat(String(new Date().getFullYear())))].sort().reverse();if(!ans.includes(CAY))CAY=ans[0];
+  const M=Array.from({length:12},(_,i)=>caMois(CAY+'-'+String(i+1).padStart(2,'0'))),cur=TODAY.slice(0,7),avecAU=M.some(m=>m.t.AU);
+  const pl0=M.filter(m=>m.n&&m.k<cur),plE=pl0.filter(m=>m.src==='ebp'),pleins=plE.length?plE:pl0,tot=r2(M.reduce((a,m)=>a+m.tot,0)),moy=pleins.length?pleins.reduce((a,m)=>a+m.tot,0)/pleins.length:0;
+  const der=[...M].reverse().find(m=>m.n&&m.k<cur),avd=der&&M[M.indexOf(der)-1];
+  if(!CAM||CAM.slice(0,4)!==CAY)CAM=(der||M.find(m=>m.n)||M[0]).k;
+  const mx=Math.max(1,...M.map(m=>m.tot)),evo=(a,b)=>b&&b.tot?Math.round((a.tot-b.tot)/b.tot*1000)/10:null;
+  const ev=v=>v==null?'':`<span style="color:${v<0?'var(--coral)':'var(--ok)'}">${v>0?'+':''}${String(v).replace('.',',')} %</span>`;
+  const tf=M.reduce((a,m)=>a+m.t.FF,0);
+  const COL={FF:'var(--g)',FI:'#7fb069',FP:'#e9c46a',AU:'#9aa5b1'};
+  return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires mensuel</h2><label class="mut">Année <select id="caY">${ans.map(a=>`<option${a===CAY?' selected':''}>${a}</option>`).join('')}</select></label>
+   <label class="btn p" style="cursor:pointer">Importer un mois depuis EBP<input type="file" id="caFile" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" id="caPaste">Coller depuis Excel</button><button class="btn" id="caXls">Exporter (Excel)</button></div>
   <div class="grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px">
-   <div class="card" style="margin:0"><div class="mut">Total ${CAY} (HT)</div><b style="font-size:22px">${eur(tot)}</b></div>
-   <div class="card" style="margin:0"><div class="mut">Moyenne par mois</div><b style="font-size:22px">${eur(moy)}</b></div>
-   <div class="card" style="margin:0"><div class="mut">Meilleur mois</div><b style="font-size:22px">${ret(best)?eur(ret(best)):'–'}</b><div class="mut">${ret(best)?nm(best):''}</div></div>
-   <div class="card" style="margin:0"><div class="mut">${prec?'Mois dernier ('+nm(prec)+')':'Mois dernier'}</div><b style="font-size:22px">${prec?eur(ret(prec)):'–'}</b>${prec&&avp&&ret(avp)&&ret(prec)?`<div class="mut">${ret(prec)>=ret(avp)?'+':''}${Math.round((ret(prec)-ret(avp))/ret(avp)*100)} % vs ${nm(avp)}</div>`:''}</div></div>
-  <section class="card"><div class="cabars">${M.map(m=>`<div title="${esc(nm(m))} : ${eur(ret(m))}">${ret(m)?`<b>${Math.round(ret(m)/1000)} k€</b>`:''}<i class="${m.e!=null?'ebp':''}" style="height:${ret(m)/mx*180}px"></i></div>`).join('')}</div>
-   <div class="calab">${M.map(m=>`<span>${MOISN(m.i)}</span>`).join('')}</div>
-   <p class="mut" style="margin:10px 0 0">Montants HT, par date de facture. Vert foncé : calculé à partir des factures de l'appli. Vert clair : montant EBP saisi à la main.</p></section>
-  <div class="scroll"><table class="stack"><thead><tr><th>Mois</th><th class="n">Factures</th><th class="n">CA HT (appli)</th><th class="n">CA TTC</th><th class="n">Déjà encaissé TTC</th><th class="n">Reste dû</th><th>CA HT selon EBP (si différent)</th><th class="n">CA HT retenu</th></tr></thead><tbody>
-   ${M.map(m=>`<tr${m.k>cur?' style="opacity:.55"':''}><td style="text-transform:capitalize"><b>${esc(nm(m))}</b></td><td class="n">${m.n||''}</td><td class="n">${m.n?eur(m.ht)+(m.est?' <span class="mut" title="Certaines factures n\'ont pas de montant HT : HT estimé = TTC ÷ 1,2">*</span>':''):''}</td><td class="n">${m.n?eur(m.ttc):''}</td><td class="n">${m.n?eur(m.enc):''}</td><td class="n">${m.n?eur(m.reste):''}</td>
-    <td><input data-caebp="${m.k}" inputmode="decimal" value="${m.e!=null?esc(String(m.e).replace('.',',')):''}" placeholder="—" style="width:140px;text-align:right" aria-label="CA HT EBP ${esc(nm(m))}"></td><td class="n"><b>${ret(m)?eur(ret(m)):''}</b></td></tr>`).join('')}
-   <tr class="st"><td><b>Total ${CAY}</b></td><td class="n">${M.reduce((a,m)=>a+m.n,0)}</td><td class="n">${eur(M.reduce((a,m)=>a+m.ht,0))}</td><td class="n">${eur(M.reduce((a,m)=>a+m.ttc,0))}</td><td class="n">${eur(M.reduce((a,m)=>a+m.enc,0))}</td><td class="n">${eur(M.reduce((a,m)=>a+m.reste,0))}</td><td></td><td class="n"><b>${eur(tot)}</b></td></tr></tbody></table></div>
-  <p class="mut">L'appli ne connaît que les factures importées depuis EBP (fichier « en attente de règlement ») ou saisies ici : les factures déjà payées avant le premier import n'y sont pas. Pour ces mois-là, tapez le CA HT donné par EBP dans la colonne « selon EBP » : c'est lui qui sera retenu. Laissez la case vide pour revenir au calcul automatique.</p>
-  ${gU.length?`<h2 style="margin-top:26px">Par groupe de clients (HT, factures de l'appli)</h2><div class="scroll"><table class="stack"><thead><tr><th>Groupe</th>${M.map(m=>`<th class="n" style="text-transform:capitalize">${MOISN(m.i)}</th>`).join('')}<th class="n">Total</th><th class="n">Part</th></tr></thead><tbody>
-   ${gU.map(g=>({g,t:M.reduce((a,m)=>a+(m.g[g]||0),0)})).sort((a,b)=>b.t-a.t).map(({g,t})=>{const all=M.reduce((a,m)=>a+m.ht,0);return `<tr><td><b>${esc(g)}</b></td>${M.map(m=>`<td class="n">${m.g[g]?Math.round(m.g[g]).toLocaleString('fr-FR'):''}</td>`).join('')}<td class="n"><b>${eur(t)}</b></td><td class="n">${all?Math.round(t/all*100):0} %</td></tr>`}).join('')}</tbody></table></div>`:''}`};
-function caXls(){const ebp=S.params.caEbp||{},F=factures().filter(f=>f.date&&f.date.startsWith(CAY));
-  const rows=[['Mois','Nombre de factures','CA HT (appli)','CA TTC','Déjà encaissé TTC','Reste dû','CA HT selon EBP','CA HT retenu']];
-  for(let i=0;i<12;i++){const k=CAY+'-'+String(i+1).padStart(2,'0'),L=F.filter(f=>f.date.slice(0,7)===k),ht=r2(L.reduce((a,f)=>a+htF(f),0)),e=ebp[k]==null||ebp[k]===''?'':num(ebp[k]);
-    rows.push([D(k+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),L.length,ht,r2(L.reduce((a,f)=>a+num(f.ttc),0)),r2(L.reduce((a,f)=>a+Math.min(num(f.ttc),paye(f)),0)),r2(L.reduce((a,f)=>a+reste(f),0)),e,e===''?ht:e])}
+   <div class="card" style="margin:0"><div class="mut">CA ${CAY} à ce jour (HT)</div><b style="font-size:22px">${eur(tot)}</b></div>
+   <div class="card" style="margin:0"><div class="mut">Moyenne par mois</div><b style="font-size:22px">${eur(moy)}</b><div class="mut">sur ${pleins.length} mois${plE.length?" importés d'EBP":""}</div></div>
+   <div class="card" style="margin:0"><div class="mut">${der?'Mois dernier ('+nomMois(der.k)+')':'Mois dernier'}</div><b style="font-size:22px">${der?eur(der.tot):'–'}</b><div class="mut">${der&&avd?ev(evo(der,avd))+' vs '+nomMois(avd.k):''}</div></div>
+   <div class="card" style="margin:0"><div class="mut">Part des forfaits</div><b style="font-size:22px">${tot?Math.round(tf/tot*100):0} %</b><div class="mut">le reste : interventions et privat</div></div></div>
+  <section class="card"><div class="cabars">${M.map(m=>`<div title="${esc(nomMois(m.k))} : ${eur(m.tot)}" data-camk="${m.k}" style="cursor:pointer">${m.tot?`<b>${Math.round(m.tot/1000)} k€</b>`:''}<span style="display:flex;flex-direction:column-reverse;width:100%;max-width:46px;height:${m.tot/mx*180}px;${m.src==='appli'?'opacity:.6;':''}${m.k===CAM?'outline:2px solid var(--coral);outline-offset:2px;':''}border-radius:5px 5px 0 0;overflow:hidden">${['FF','FI','FP','AU'].map(x=>m.t[x]>0?`<i style="height:${m.t[x]/m.tot*100}%;background:${COL[x]};border-radius:0;max-width:none"></i>`:'').join('')}</span></div>`).join('')}</div>
+   <div class="calab">${M.map(m=>`<span>${MOISN(m.i??+m.k.slice(5)-1)}</span>`).join('')}</div>
+   <p class="mut" style="margin:10px 0 0;display:flex;gap:14px;flex-wrap:wrap">${[['FF','Forfaits'],['FI','Interventions'],['FP','Privat']].concat(avecAU?[['AU','Autres']]:[]).map(([x,l])=>`<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${COL[x]};vertical-align:-1px"></i> ${l}</span>`).join('')}<span>Barre pâle : mois pas encore importé d'EBP (calcul provisoire). Cliquez sur un mois pour le détail.</span></p></section>
+  <div class="scroll"><table class="stack"><thead><tr><th>Mois</th><th class="n">Forfaits</th><th class="n">Interventions</th><th class="n">Privat</th>${avecAU?'<th class="n">Autres</th>':''}<th class="n">Total CA mensuel</th><th class="n">Évolution</th><th class="n">dont impayé</th><th>Source</th></tr></thead><tbody>
+   ${M.map((m,i)=>`<tr${m.k>cur?' style="opacity:.55"':''}${m.k===CAM?' style="background:var(--panel)"':''}><td><button class="btn s" data-camk="${m.k}" style="text-transform:capitalize;min-width:110px;justify-content:flex-start">${esc(nomMois(m.k))}</button></td>
+    <td class="n">${m.t.FF?eur(m.t.FF):''}</td><td class="n">${m.t.FI?eur(m.t.FI):''}</td><td class="n">${m.t.FP?eur(m.t.FP):''}</td>${avecAU?`<td class="n">${m.t.AU?eur(m.t.AU):''}</td>`:''}<td class="n"><b>${m.tot?eur(m.tot):''}</b></td>
+    <td class="n">${m.tot&&i&&M[i-1].tot&&m.src==='ebp'&&M[i-1].src==='ebp'?ev(evo(m,M[i-1])):''}</td><td class="n">${m.imp?`<span style="color:var(--coral)">${eur(m.imp)}</span>`:''}</td>
+    <td class="mut">${m.src==='ebp'?'EBP · importé le '+fr(m.info.importeLe):m.src==='appli'?'Provisoire (factures de l\'appli)':''}</td></tr>`).join('')}
+   <tr class="st"><td><b>Total ${CAY}</b></td>${['FF','FI','FP'].concat(avecAU?['AU']:[]).map(x=>`<td class="n"><b>${eur(M.reduce((a,m)=>a+m.t[x],0))}</b></td>`).join('')}<td class="n"><b>${eur(tot)}</b></td><td></td><td class="n">${eur(M.reduce((a,m)=>a+m.imp,0))}</td><td></td></tr>
+   <tr><td class="mut">Moyenne / mois</td>${['FF','FI','FP'].concat(avecAU?['AU']:[]).map(x=>`<td class="n mut">${pleins.length?eur(pleins.reduce((a,m)=>a+m.t[x],0)/pleins.length):''}</td>`).join('')}<td class="n mut">${eur(moy)}</td><td colspan="3"></td></tr></tbody></table></div>
+  <p class="mut">Comme dans votre fichier : <b>Forfaits</b> = factures FF, <b>Interventions</b> = factures FI, <b>Privat</b> = factures FP, montants HT. « dont impayé » = part de ces factures encore due d'après l'onglet Factures (déjà comprise dans le total).</p>
+  ${caDetail(M.find(m=>m.k===CAM))}`};
+function caDetail(m){if(!m)return '';const nm=(s=>s[0].toUpperCase()+s.slice(1))(nomMois(m.k))+' '+m.k.slice(0,4);
+  if(!m.n)return `<h2 style="margin-top:26px">${esc(nm)}</h2><div class="empty">Aucune facture pour ce mois. Importez la liste des factures du mois depuis EBP.</div>`;
+  const ligne=(l,sel)=>{const imp=impayeL(l);return `<tr><td>${esc(l.n)}</td><td>${fr(l.d)}</td><td>${esc(l.c)}</td>${sel?`<td><select data-casg="${esc(l.c)}" style="min-height:32px;padding:3px 6px;font-size:14px">${SGLIST.concat('Autres').map(g=>`<option${sgOf(l.c)===g?' selected':''}>${esc(g)}</option>`).join('')}</select></td>`:''}<td class="n">${eur(num(l.ht))}</td><td class="n">${imp?`<span class="tag t-late">impayé ${eur(imp)}</span>`:''}</td></tr>`};
+  const FF=m.L.filter(l=>caType(l.n)==='FF'),G={};for(const l of FF)(G[sgOf(l.c)]=G[sgOf(l.c)]||[]).push(l);
+  const ordre=SGLIST.concat('Autres').filter(g=>G[g]);
+  const bloc=(titre,L)=>L.length?`<h3 style="margin:22px 0 6px">${titre} · ${eur(L.reduce((a,l)=>a+num(l.ht),0))} <span class="mut">(${L.length} facture${L.length>1?'s':''})</span></h3><div class="scroll"><table class="stack"><thead><tr><th>N° document</th><th>Date</th><th>Nom du client</th><th class="n">Total Net HT</th><th></th></tr></thead><tbody>${[...L].sort((a,b)=>a.c.localeCompare(b.c)).map(l=>ligne(l,false)).join('')}</tbody></table></div>`:'';
+  return `<div class="tools" id="caDet" style="margin-top:28px"><h2 style="margin-right:auto">Détail de ${esc(nm)} · ${eur(m.tot)} HT</h2>
+   ${m.src==='ebp'?`<span class="mut">Importé d'EBP le ${fr(m.info.importeLe)}${m.info.par?' par '+esc(m.info.par):''}</span><button class="btn s d" data-camdel="${m.k}">Retirer l'import</button>`:`<span class="tag t-part">Provisoire : seulement les factures présentes dans l'appli</span>`}</div>
+  ${FF.length?`<h3 style="margin:10px 0 6px">Forfaits · ${eur(m.t.FF)} <span class="mut">(${FF.length} factures)</span></h3>
+   <div class="grid2" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px">${ordre.map(g=>`<div class="card" style="margin:0;padding:10px"><div class="mut">${esc(g)}</div><b>${eur(G[g].reduce((a,l)=>a+num(l.ht),0))}</b><div class="mut">${G[g].length} site${G[g].length>1?'s':''}</div></div>`).join('')}</div>
+   <div class="scroll"><table class="stack"><thead><tr><th>N° document</th><th>Date</th><th>Nom du client</th><th>Sous-groupe</th><th class="n">Total Net HT</th><th></th></tr></thead><tbody>
+   ${ordre.map(g=>G[g].sort((a,b)=>a.c.localeCompare(b.c)).map(l=>ligne(l,true)).join('')+`<tr class="st"><td colspan="4"><b>Total ${esc(g)}</b></td><td class="n"><b>${eur(G[g].reduce((a,l)=>a+num(l.ht),0))}</b></td><td></td></tr>`).join('')}
+   </tbody></table></div>`:''}
+  ${bloc('Interventions',m.L.filter(l=>caType(l.n)==='FI'))}${bloc('Privat',m.L.filter(l=>caType(l.n)==='FP'))}${bloc('Autres documents',m.L.filter(l=>caType(l.n)==='AU'))}`}
+/* Import : liste des factures EBP (N° document, Date, Nom du client, Total Net HT) — un ou plusieurs mois, une ou plusieurs feuilles */
+async function readXlsxAll(buf){const get=await unzip(buf),X=s=>new DOMParser().parseFromString(s,'application/xml');
+  const wb=X(await get('xl/workbook.xml')),rels=X(await get('xl/_rels/workbook.xml.rels'));
+  const ssx=await get('xl/sharedStrings.xml'),ss=ssx?[...X(ssx).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];const out=[];
+  for(const s of wb.getElementsByTagName('sheet')){const rid=s.getAttribute('r:id');let target=[...rels.getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid)?.getAttribute('Target');if(!target)continue;
+    target=target.startsWith('/')?target.slice(1):'xl/'+target.replace(/^\.\//,'');const xml=await get(target);if(!xml)continue;const sh=X(xml);
+    for(const r of sh.getElementsByTagName('row')){const row=[];for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';let col=0;for(const ch of ref.replace(/\d+/g,''))col=col*26+ch.charCodeAt(0)-64;
+      const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0]?.textContent;row[col-1]=t==='s'?ss[+v]:t==='inlineStr'?[...c.getElementsByTagName('t')].map(x=>x.textContent).join(''):t==='str'||t==='b'?v:(v!==undefined&&v!==''?+v:'')}
+      out.push(Array.from(row,x=>x??''))}}
+  return out}
+let SGAPP={};
+function caParse(rows){SGAPP={};const N=x=>String(x??'').trim(),hd=x=>N(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');let H=null;const L=new Map();
+  for(const r of rows){
+    const hi=r.findIndex(x=>/^n[°o]?\s*(de\s*)?(document|piece|facture)|^numero/.test(hd(x)));
+    if(hi>=0&&!CANUM.test(N(r[hi]))){const f=re=>{for(let j=hi+1;j<=hi+8&&j<r.length;j++)if(re.test(hd(r[j])))return j;return null};const d=f(/^date/),c=f(/client|tiers|raison/),h=f(/net ht|total.*ht|^ht$|montant ht/),g=f(/sous.?groupe/);if(h!=null)H={n:hi,d,c,h,g}}
+    if(H&&r[H.n]!==undefined&&CANUM.test(N(r[H.n]))){const n=N(r[H.n]),ht=num(r[H.h]),cl=N(H.c!=null?r[H.c]:'');L.set(n,{n,d:pDate(H.d!=null?r[H.d]:''),c:cl,ht:r2(ht)});if(H.g!=null&&cl){const g=N(r[H.g]);if(g&&!/^total/i.test(g))SGAPP[cl.toUpperCase()]=SGLIST.find(x=>x.toLowerCase()===g.toLowerCase())||g}
+      for(let c=0;c<r.length;c++)if(c!==H.n&&CANUM.test(N(r[c]))&&r[c+3]!==''&&!isNaN(num(r[c+3])))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))});continue}
+    for(let c=0;c<r.length;c++)if(CANUM.test(N(r[c]))&&r[c+3]!==''&&r[c+3]!=null&&/^-?[\d\s.,]+$/.test(String(r[c+3]).replace(/[€ ]/g,'').trim()))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))})}
+  return [...L.values()]}
+function caImport(rows){const L=caParse(rows);if(!L.length){toast('Aucune facture reconnue : il faut les colonnes N° document, Date, Nom du client et Total Net HT');return}
+  const par={};for(const l of L)(par[caMoisDe(l)]=par[caMoisDe(l)]||[]).push(l);const ks=Object.keys(par).sort();
+  const deja=ks.filter(k=>S.cam[k]);
+  const go=()=>{for(const k of ks)S.cam[k]={lignes:par[k],importeLe:TODAY,par:USER?.email||''};if(Object.keys(SGAPP).length)S.params.caSG={...SGAPP,...(S.params.caSG||{})};save();CAY=ks[ks.length-1].slice(0,4);CAM=ks[ks.length-1];render();journal('import CA',{mois:ks,n:L.length});
+    toast(L.length+' facture(s) importée(s) : '+ks.map(k=>nomMois(k)+' '+k.slice(0,4)).join(', '))};
+  if(deja.length)ask(`${L.length} factures trouvées (${ks.map(k=>nomMois(k)+' '+k.slice(0,4)).join(', ')}). Remplacer l'import déjà fait pour ${deja.map(k=>nomMois(k)+' '+k.slice(0,4)).join(', ')} ?`,go);else go()}
+function caXls(){const rows=[['Mois','Forfaits','Interventions','Privat','Autres','Total CA mensuel','dont impayé','Source']];
+  for(let i=0;i<12;i++){const m=caMois(CAY+'-'+String(i+1).padStart(2,'0'));rows.push([nomMois(m.k)+' '+CAY,m.t.FF,m.t.FI,m.t.FP,m.t.AU,m.tot,m.imp,m.src==='ebp'?'EBP':m.src==='appli'?'Provisoire':''])}
   const c=v=>typeof v==='number'?String(v).replace('.',','):/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Chiffre d affaires '+CAY+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Chiffre d affaires mensuel '+CAY+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 /* ---------- Routage et évènements ---------- */
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+view));
   $('#main').innerHTML=V[view]();header();
 }
+$('#main').addEventListener('click',e=>{const b=e.target.closest('[data-camk]');if(b&&b.tagName!=='BUTTON'){CAM=b.dataset.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}});
 document.addEventListener('toggle',e=>{if(e.target.id==='fbox')FOPEN=e.target.open;if(e.target.id==='ivbox')IVOPEN=e.target.open},true);
 window.addEventListener('hashchange',()=>{if(USER)render()});
 $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
@@ -799,7 +854,8 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(t.id==='addFo')formForfait();else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
   else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
   else if(d.jour){filt={...FILT0,st:''};if(d.jour==='retard'){filt.st='En retard'}else{filt.pd1=filt.pd2=d.jour;filt.st='ouvertes'}FOPEN=false;location.hash='#factures'}else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
-  else if(t.id==='caXls')caXls();
+  else if(t.id==='caXls')caXls();else if(d.camk){CAM=d.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}else if(d.camdel)ask('Retirer l\'import EBP de '+nomMois(d.camdel)+' '+d.camdel.slice(0,4)+' ? Le mois repassera en calcul provisoire.',()=>{delete S.cam[d.camdel];save();render()});
+  else if(t.id==='caPaste'){open(`<h3>Coller la liste des factures</h3><p class="mut">Dans EBP ou Excel, sélectionnez les lignes avec les colonnes N° document, Date, Nom du client, Total Net HT (avec la ligne de titres), copiez puis collez ici.</p><textarea id="caTxt"></textarea><div class="tools" style="margin-top:12px"><button class="btn p" id="caGo">Importer</button><button class="btn" data-close>Annuler</button></div>`);$('#caGo').onclick=()=>{const v=$('#caTxt').value;close();caImport(parseCSV(v))}}
   else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&prevu(f)<TODAY).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
   else if(t.id==='saveResp'){S.params.responsable=$('#resp').value.trim();save();toast('Adresse enregistrée')}
   else if(d.delal!==undefined){S.params.alias.splice(+d.delal,1);save();render()}
@@ -834,7 +890,8 @@ $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplet
   else if(t.id==='fm'&&t.value){FM=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
   else if(t.id==='caY'){CAY=t.value;render()}
-  else if(t.dataset.caebp){const k=t.dataset.caebp;S.params.caEbp={...(S.params.caEbp||{})};if(t.value.trim()==='')delete S.params.caEbp[k];else S.params.caEbp[k]=num(t.value);save();render();toast(t.value.trim()?'CA EBP enregistré':'Retour au calcul automatique')}
+  else if(t.dataset.casg!==undefined){S.params.caSG={...(S.params.caSG||{}),[t.dataset.casg.trim().toUpperCase()]:t.value};save();render();toast('Sous-groupe enregistré pour ce client')}
+  else if(t.id==='caFile'&&t.files[0]){const file=t.files[0];try{if(/\.xlsx$/i.test(file.name))caImport(await readXlsxAll(await file.arrayBuffer()));else{let s=await file.text();if(s.includes(String.fromCharCode(0xFFFD)))s=new TextDecoder('windows-1252').decode(await file.arrayBuffer());caImport(parseCSV(s))}}catch(_){toast('Fichier illisible : enregistrez-le en .xlsx ou .csv')}t.value=''}
   else if(t.dataset.iobs!==undefined){const f=S.factures.find(x=>x.id===t.dataset.iobs);if(!f)return;f.obs=t.value.trim();save();render();toast('Observation enregistrée')}
   else if(t.dataset.icom!==undefined){const id=t.dataset.icom;S.interv[id]={...suiviI(id),com:t.value.trim(),comPar:USER?.email,comLe:TODAY};save();render();toast('Commentaire enregistré')}
   else if(t.dataset.fcom!==undefined){const k=t.dataset.fcom+':'+FM;S.fmois[k]={...(S.fmois[k]||{}),com:t.value.trim()};save();render();toast('Commentaire enregistré')}
