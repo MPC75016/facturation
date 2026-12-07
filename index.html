@@ -63,6 +63,31 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .cabars i.ebp{background:var(--lime);outline:1px solid var(--g)}
 .cabars b{font-size:11px;color:var(--ink);font-weight:600;margin-bottom:3px;white-space:nowrap}
 .calab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;font-size:12px;color:var(--mut);text-align:center;text-transform:capitalize}
+.cafilt{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:grid;gap:8px}
+.cafrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cafrow>.mut:first-child{width:62px;font-weight:600}
+.cafsep{flex:0 0 1px;height:24px;background:var(--line);margin:0 4px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:5px 12px;font:500 14px Inter,sans-serif;cursor:pointer;min-height:34px}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff}.chip button{background:none;border:0;color:inherit;font-size:16px;cursor:pointer;padding:0 0 0 2px}
+.cahero{display:grid;grid-template-columns:minmax(260px,1.6fr) repeat(3,minmax(0,1fr)) minmax(220px,1.3fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.cahero>div{background:var(--bg);padding:16px 18px}.cahero .lab{font-size:13px;color:var(--mut)}.cahero .big{font:700 clamp(28px,3.4vw,40px) "Inter Tight",sans-serif;margin:4px 0;white-space:nowrap}
+.cahero .sub{font-size:13px}.cahero .kp b{display:block;font:700 22px "Inter Tight",sans-serif;white-space:nowrap}.cahero .kp span{font-size:13px;color:var(--mut)}
+.cahero .mix{display:grid;gap:6px;align-content:center;font-size:13px}.cahero .mix div{display:grid;grid-template-columns:12px 1fr auto 40px;gap:8px;align-items:center}.cahero .mix i{width:12px;height:12px;border-radius:3px}.cahero .mix span{color:var(--mut);text-align:right}
+.pos{color:var(--ok);font-weight:600}.neg{color:var(--coral);font-weight:600}
+.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}.lg.tick{height:2px;width:14px;background:var(--coral);vertical-align:3px}
+.cach{display:grid;gap:6px;height:230px;margin-top:10px;align-items:end}
+.cach>div{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;border-radius:6px}
+.cach>div:hover,.cach>div.on{background:var(--panel)}
+.cach b{font-size:11px;font-weight:600;margin-bottom:3px;white-space:nowrap}
+.cach .st{display:flex;flex-direction:column-reverse;width:70%;max-width:44px;border-radius:5px 5px 0 0;overflow:hidden;max-height:calc(100% - 18px)}
+.cach .st i{display:block;width:100%}
+.cach em{position:absolute;left:12%;right:12%;height:2px;background:var(--coral);border-radius:2px}
+.cal{display:grid;gap:6px;font-size:12px;color:var(--mut);text-align:center;margin-top:4px;text-transform:capitalize}
+.hb{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) auto 56px;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+.hb:hover{background:var(--panel)}.hb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb small{color:var(--mut);display:inline-block;width:20px}
+.hb i{height:10px;background:var(--panel);border-radius:5px;overflow:hidden}.hb u{display:block;height:100%;background:var(--g);border-radius:5px}
+.hb b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hb em{font-style:normal;color:var(--mut);font-size:12px;text-align:right}
+tr.click{cursor:pointer}tr.click:hover,tr.on{background:var(--panel)}
+@media(max-width:900px){.cahero{grid-template-columns:1fr 1fr}.cahero>div:first-child,.cahero .mix{grid-column:1/-1}}
 .empty{padding:28px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:12px}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:4vh 12px}
 #dlg.on{display:flex}
@@ -745,7 +770,7 @@ function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,
   header();toast('Règlements importés')}
 
 /* ---------- Chiffre d'affaires mensuel (méthode du fichier « Chiffre d'affaire mensuel ») ---------- */
-let CAY=String(new Date().getFullYear()),CAM='';
+let CAM='';
 const CANUM=/^[A-Z]{1,3}\d{8,}$/;
 const CATYPES=[['FF','Forfaits'],['FI','Interventions'],['FP','Privat']];
 const estAvoir=n=>/^A/.test(String(n));
@@ -778,36 +803,69 @@ const impayeL=l=>{const f=FBYNUM().get(l.n);if(!f)return 0;const t=num(f.ttc),r=
 function caMois(k){const{src,info,L}=caLignes(k),t={FF:0,FI:0,FP:0,AU:0,AV:0};let imp=0,avs=0;for(const l of L){t[caTypeL(l)]+=caHT(l);if(isAv(l))avs+=caHT(l);else imp+=impayeL(l)}
   for(const x in t)t[x]=r2(t[x]);return{k,src,info,L,t,avs:r2(avs),tot:r2(t.FF+t.FI+t.FP+t.AU+t.AV),imp:r2(imp),n:L.length}}
 V.ca=()=>{
-  const ks=new Set(Object.keys(S.cam));
-  const ans=[...new Set([...ks].map(k=>k.slice(0,4)).concat(String(new Date().getFullYear())))].sort().reverse();if(!ans.includes(CAY))CAY=ans[0];
-  const M=Array.from({length:12},(_,i)=>caMois(CAY+'-'+String(i+1).padStart(2,'0'))),cur=TODAY.slice(0,7),avecAU=M.some(m=>m.t.AU),avecAV=M.some(m=>m.t.AV),XC=['FF','FI','FP'].concat(avecAU?['AU']:[],avecAV?['AV']:[]),XL={FF:'Forfaits',FI:'Interventions',FP:'Privat',AU:'Autres',AV:'Avoirs non rattachés'},avecAvs=M.some(m=>m.avs);
-  const pl0=M.filter(m=>m.n&&m.k<cur),plE=pl0.filter(m=>m.src==='ebp'),pleins=plE.length?plE:pl0,tot=r2(M.reduce((a,m)=>a+m.tot,0)),moy=pleins.length?pleins.reduce((a,m)=>a+m.tot,0)/pleins.length:0;
-  const der=[...M].reverse().find(m=>m.n&&m.k<cur),avd=der&&M[M.indexOf(der)-1];
-  if(!CAM||CAM.slice(0,4)!==CAY)CAM=(der||M.find(m=>m.n)||M[0]).k;
-  const mx=Math.max(1,...M.map(m=>m.tot)),evo=(a,b)=>b&&b.tot?Math.round((a.tot-b.tot)/b.tot*1000)/10:null;
-  const ev=v=>v==null?'':`<span style="color:${v<0?'var(--coral)':'var(--ok)'}">${v>0?'+':''}${String(v).replace('.',',')} %</span>`;
-  const tf=M.reduce((a,m)=>a+m.t.FF,0);
-  const COL={FF:'var(--g)',FI:'#7fb069',FP:'#e9c46a',AU:'#9aa5b1'};
-  return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires mensuel</h2><label class="mut">Année <select id="caY">${ans.map(a=>`<option${a===CAY?' selected':''}>${a}</option>`).join('')}</select></label>
-   <label class="btn p" style="cursor:pointer">Importer les factures<input type="file" id="caFile" accept=".xlsx,.csv,.txt" hidden></label><label class="btn" style="cursor:pointer;border-color:var(--coral)">Importer les avoirs<input type="file" id="caFileAv" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" id="caPaste">Coller depuis Excel</button><button class="btn" id="caXls">Exporter (Excel)</button></div>
-  ${M.some(m=>m.n)?'':`<div class="card" style="border-color:var(--g);border-width:2px"><h3>Aucune facture importée pour ${CAY}</h3><p>Cliquez sur <b>« Importer les factures »</b> puis sur <b>« Importer les avoirs »</b> ci-dessus et choisissez vos listes EBP avec les colonnes N° document, Date, Nom du client, Total Net HT. Un fichier peut contenir toute l'année. <b>N'utilisez pas l'onglet « Import EBP »</b> pour ça : il sert seulement au fichier des factures en attente de règlement.</p></div>`}
-  <div class="grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px">
-   <div class="card" style="margin:0"><div class="mut">CA ${CAY} à ce jour (HT)</div><b style="font-size:22px">${eur(tot)}</b></div>
-   <div class="card" style="margin:0"><div class="mut">Moyenne par mois</div><b style="font-size:22px">${eur(moy)}</b><div class="mut">sur ${pleins.length} mois${plE.length?" importés d'EBP":""}</div></div>
-   <div class="card" style="margin:0"><div class="mut">${der?'Mois dernier ('+nomMois(der.k)+')':'Mois dernier'}</div><b style="font-size:22px">${der?eur(der.tot):'–'}</b><div class="mut">${der&&avd?ev(evo(der,avd))+' vs '+nomMois(avd.k):''}</div></div>
-   <div class="card" style="margin:0"><div class="mut">Part des forfaits</div><b style="font-size:22px">${tot?Math.round(tf/tot*100):0} %</b><div class="mut">le reste : interventions et privat</div></div></div>
-  <section class="card"><div class="cabars">${M.map(m=>`<div title="${esc(nomMois(m.k))} : ${eur(m.tot)}" data-camk="${m.k}" style="cursor:pointer">${m.tot?`<b>${Math.round(m.tot/1000)} k€</b>`:''}<span style="display:flex;flex-direction:column-reverse;width:100%;max-width:46px;height:${m.tot/mx*180}px;${m.src==='appli'?'opacity:.6;':''}${m.k===CAM?'outline:2px solid var(--coral);outline-offset:2px;':''}border-radius:5px 5px 0 0;overflow:hidden">${['FF','FI','FP','AU'].map(x=>m.t[x]>0&&m.tot>0?`<i style="height:${m.t[x]/m.tot*100}%;background:${COL[x]};border-radius:0;max-width:none"></i>`:'').join('')}</span></div>`).join('')}</div>
-   <div class="calab">${M.map(m=>`<span>${MOISN(m.i??+m.k.slice(5)-1)}</span>`).join('')}</div>
-   <p class="mut" style="margin:10px 0 0;display:flex;gap:14px;flex-wrap:wrap">${XC.filter(x=>x!=='AV').map(x=>[x,XL[x]]).map(([x,l])=>`<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${COL[x]};vertical-align:-1px"></i> ${l}</span>`).join('')}<span>Cliquez sur un mois pour le détail.</span></p></section>
-  <div class="scroll"><table class="stack"><thead><tr><th>Mois</th>${XC.map(x=>`<th class="n">${XL[x]}</th>`).join('')}<th class="n">Total CA mensuel</th>${avecAvs?'<th class="n" title="Avoirs déjà déduits des colonnes ci-contre">dont avoirs</th>':''}<th class="n">Évolution</th><th class="n">dont impayé</th><th>Source</th></tr></thead><tbody>
-   ${M.map((m,i)=>`<tr${m.k>cur?' style="opacity:.55"':''}${m.k===CAM?' style="background:var(--panel)"':''}><td><button class="btn s" data-camk="${m.k}" style="text-transform:capitalize;min-width:110px;justify-content:flex-start">${esc(nomMois(m.k))}</button></td>
-    ${XC.map(x=>`<td class="n"${x==='AV'?' style="color:var(--coral)"':''}>${m.t[x]?eur(m.t[x]):''}</td>`).join('')}<td class="n"><b>${m.tot?eur(m.tot):''}</b></td>${avecAvs?`<td class="n mut">${m.avs?eur(m.avs):''}</td>`:''}
-    <td class="n">${m.tot&&i&&M[i-1].tot&&m.src==='ebp'&&M[i-1].src==='ebp'?ev(evo(m,M[i-1])):''}</td><td class="n">${m.imp?`<span style="color:var(--coral)">${eur(m.imp)}</span>`:''}</td>
-    <td class="mut">${m.src==='ebp'?'EBP · importé le '+fr(m.info.importeLe):m.k<cur?'À importer':''}</td></tr>`).join('')}
-   <tr class="st"><td><b>Total ${CAY}</b></td>${XC.map(x=>`<td class="n"><b>${eur(M.reduce((a,m)=>a+m.t[x],0))}</b></td>`).join('')}<td class="n"><b>${eur(tot)}</b></td>${avecAvs?`<td class="n mut">${eur(M.reduce((a,m)=>a+m.avs,0))}</td>`:''}<td></td><td class="n">${eur(M.reduce((a,m)=>a+m.imp,0))}</td><td></td></tr>
-   <tr><td class="mut">Moyenne / mois</td>${XC.map(x=>`<td class="n mut">${pleins.length?eur(pleins.reduce((a,m)=>a+m.t[x],0)/pleins.length):''}</td>`).join('')}<td class="n mut">${eur(moy)}</td><td colspan="${avecAvs?4:3}"></td></tr></tbody></table></div>
-  <p class="mut">Comme dans votre fichier : <b>Forfaits</b> = factures FF, <b>Interventions</b> = factures FI, <b>Privat</b> = factures FP, montants HT. Chaque <b>avoir</b> est déduit de la facture qu'il annule (même numéro : AV2026010007 annule FF2026010007), dans sa colonne et son sous-groupe ; la facture annulée apparaît barrée dans le détail. Montants des avoirs lus en <b>${S.params.caAvHT?'HT':'TTC'}</b> <button class="btn s" id="caAvMode">passer en ${S.params.caAvHT?'TTC':'HT'}</button>. Une facture mal numérotée dans EBP (FF au lieu de FI…) se corrige dans le détail du mois, avec la liste sous son numéro. « dont impayé » = part de ces factures encore due d'après l'onglet Factures (déjà comprise dans le total).</p>
-  ${caDetail(M.find(m=>m.k===CAM))}`};
+  const all=caAll();
+  if(!all.length)return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires</h2>${caBtns()}</div><div class="empty"><h3>Aucune facture importée</h3><p>Cliquez sur « Importer les factures » puis « Importer les avoirs » et choisissez vos listes EBP (N° document, Date, Nom du client, Total Net HT).</p></div>`;
+  const mois=[...new Set(all.map(l=>l.k))].sort(),dernier=mois[mois.length-1];
+  if(!CAF.du||!CAF.au){CAF.au=dernier;CAF.du=dernier.slice(0,4)+'-01'}
+  const sel=caFiltre(all,CAF.du,CAF.au),tot=sel.reduce((a,l)=>a+l.v,0);
+  const p1=caShift(CAF.du,-12),p2=caShift(CAF.au,-12),prev=caFiltre(all,p1,p2),totP=prev.reduce((a,l)=>a+l.v,0),prevOk=mois.includes(p1)||mois.some(k=>k>=p1&&k<=p2);
+  const ks=caRange(CAF.du,CAF.au),nbM=ks.filter(k=>mois.includes(k)).length||1;
+  const parM=Object.fromEntries(ks.map(k=>[k,{FF:0,FI:0,FP:0,AU:0,AV:0,t:0,n:0}]));for(const l of sel){const m=parM[l.k];m[l.ty]+=l.v;m.t+=l.v;if(!l.av)m.n++}
+  const parMP={};for(const l of prev){const k=caShift(l.k,12);parMP[k]=(parMP[k]||0)+l.v}
+  const nbF=sel.filter(l=>!l.av).length,nbC=new Set(sel.map(l=>l.ck)).size;
+  const gr=(key,lab)=>{const o=new Map();for(const l of sel){const k=key(l);const x=o.get(k)||{k,lab:lab(l),v:0,n:0,FF:0,FI:0,FP:0};x.v+=l.v;if(!l.av)x.n++;if(x[l.ty]!==undefined)x[l.ty]+=l.v;o.set(k,x)}return [...o.values()].sort((a,b)=>b.v-a.v)};
+  const sgs=gr(l=>l.sg,l=>l.sg),cls=gr(l=>l.ck,l=>l.cn),mxM=Math.max(1,...ks.map(k=>Math.max(parM[k].t,parMP[k]||0)));
+  const ev=(a,b)=>b?Math.round((a-b)/Math.abs(b)*1000)/10:null,EV=v=>v==null?'':`<span class="${v<0?'neg':'pos'}">${v>0?'▲ +':'▼ '}${String(v).replace('.',',')} %</span>`;
+  const C={FF:'var(--g)',FI:'#5fa36a',FP:'#e0b13c',AU:'#9aa5b1',AV:'#9aa5b1'},TL={FF:'Forfaits',FI:'Interventions',FP:'Privat',AU:'Autres',AV:'Avoirs non rattachés'};
+  const parT=['FF','FI','FP','AU','AV'].map(x=>({x,v:sel.filter(l=>l.ty===x).reduce((a,l)=>a+l.v,0)})).filter(o=>Math.abs(o.v)>0.005);
+  const lbl=k=>D(k+'-01').toLocaleDateString('fr-FR',{month:'short',year:'2-digit'}).replace('.','');
+  const per=CAF.du===CAF.au?caNomM(CAF.du):caNomM(CAF.du)+' → '+caNomM(CAF.au);
+  const yr=dernier.slice(0,4),ty=TODAY.slice(0,4);
+  const presets=[['Mois dernier',dernier,dernier],['3 derniers mois',caShift(dernier,-2),dernier],['12 derniers mois',caShift(dernier,-11),dernier],['Année '+yr,yr+'-01',dernier],['Année '+(yr-1),(yr-1)+'-01',(yr-1)+'-12']];
+  const listeCl=[...new Map(all.map(l=>[l.ck,l.cn])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  const TOPN=CAF.tous?cls.length:12;
+  return `<div class="tools"><h2 style="margin-right:auto">Chiffre d'affaires</h2>${caBtns()}</div>
+  <section class="cafilt">
+   <div class="cafrow"><span class="mut">Période</span>${presets.map(([l,a,b])=>`<button class="chip${CAF.du===a&&CAF.au===b?' on':''}" data-cap="${a}|${b}">${esc(l)}</button>`).join('')}
+    <span class="cafsep"></span><label class="mut">du <select id="caDu">${mois.map(k=>`<option value="${k}"${k===CAF.du?' selected':''}>${esc(caNomM(k))}</option>`).join('')}</select></label>
+    <label class="mut">au <select id="caAu">${mois.map(k=>`<option value="${k}"${k===CAF.au?' selected':''}>${esc(caNomM(k))}</option>`).join('')}</select></label></div>
+   <div class="cafrow"><span class="mut">Clients</span><input id="caCl" list="caClL" placeholder="Ajouter un client…" style="min-width:240px;min-height:38px;padding:6px 10px"><datalist id="caClL">${listeCl.map(([k,n])=>`<option value="${esc(n)}">`).join('')}</datalist>
+    ${[...CAF.cl].map(k=>`<span class="chip on">${esc((listeCl.find(x=>x[0]===k)||[,k])[1])}<button data-caclx="${esc(k)}" aria-label="Retirer">×</button></span>`).join('')}
+    <select id="caSg" style="min-height:38px;padding:4px 8px"><option value="">Tous les sous-groupes</option>${[...new Set(all.map(l=>l.sg))].sort().map(g=>`<option${CAF.sg===g?' selected':''}>${esc(g)}</option>`).join('')}</select>
+    <select id="caTy" style="min-height:38px;padding:4px 8px"><option value="">Toutes prestations</option>${['FF','FI','FP'].map(x=>`<option value="${x}"${CAF.ty===x?' selected':''}>${TL[x]}</option>`).join('')}</select>
+    ${CAF.cl.size||CAF.sg||CAF.ty?'<button class="btn s" id="caRaz">Effacer les filtres</button>':''}</div>
+  </section>
+  <section class="cahero">
+   <div><div class="lab">CA HT · ${esc(per)}${CAF.cl.size||CAF.sg||CAF.ty?' · filtré':''}</div><div class="big">${eur(tot)}</div>
+    <div class="sub">${prevOk&&totP?EV(ev(tot,totP))+` vs même période ${+CAF.du.slice(0,4)-1} (${eur(totP)})`:'<span class="mut">pas de données sur la même période l\'an dernier</span>'}</div></div>
+   <div class="kp"><b>${eur(tot/nbM)}</b><span>moyenne par mois</span></div>
+   <div class="kp"><b>${nbF}</b><span>factures</span></div>
+   <div class="kp"><b>${nbC}</b><span>clients facturés</span></div>
+   <div class="mix">${parT.map(o=>`<div><i style="background:${C[o.x]}"></i>${TL[o.x]}<b>${eur(o.v)}</b><span>${tot?Math.round(o.v/tot*100):0} %</span></div>`).join('')}</div>
+  </section>
+  <section class="card"><div class="row" style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px"><h3>Évolution mensuelle</h3><span class="mut" style="font-size:13px"><i class="lg" style="background:var(--g)"></i>Forfaits <i class="lg" style="background:#5fa36a"></i>Interventions <i class="lg" style="background:#e0b13c"></i>Privat <i class="lg tick"></i>même mois N-1 · cliquez un mois pour le détail</span></div>
+   <div class="cach" style="grid-template-columns:repeat(${ks.length},minmax(0,1fr))">${ks.map(k=>{const m=parM[k],p=parMP[k];return `<div data-camk="${k}" title="${esc(caNomM(k))} : ${eur(m.t)}${p?' (N-1 : '+eur(p)+')':''}"${k===CAM?' class="on"':''}><b>${m.t?(m.t>=1000?Math.round(m.t/1000)+' k':Math.round(m.t)):''}</b><span class="st" style="height:${Math.max(0,m.t)/mxM*100}%">${['FF','FI','FP','AU'].map(x=>m[x]>0&&m.t>0?`<i style="height:${m[x]/m.t*100}%;background:${C[x]}"></i>`:'').join('')}</span>${p?`<em style="bottom:${p/mxM*100}%"></em>`:''}</div>`}).join('')}</div>
+   <div class="cal" style="grid-template-columns:repeat(${ks.length},minmax(0,1fr))">${ks.map(k=>`<span>${lbl(k)}</span>`).join('')}</div></section>
+  <div class="grid2">
+   <section class="card"><h3>Par sous-groupe</h3>${sgs.map(g=>`<div class="hb" data-casgf="${esc(g.k)}" title="Filtrer sur ${esc(g.k)}"><span>${esc(g.lab)}</span><i><u style="width:${Math.max(0,g.v)/Math.max(1,sgs[0].v)*100}%"></u></i><b>${eur(g.v)}</b><em>${tot?Math.round(g.v/tot*100):0} %</em></div>`).join('')}</section>
+   <section class="card"><h3>Clients <span class="mut" style="font-weight:400">(${cls.length})</span></h3>${cls.slice(0,TOPN).map((c,i)=>`<div class="hb" data-caclf="${esc(c.k)}" title="${CAF.cl.has(c.k)?'Retirer du filtre':'Voir seulement ce client'}"><span><small>${i+1}</small> ${esc(c.lab)}</span><i><u style="width:${Math.max(0,c.v)/Math.max(1,cls[0].v)*100}%"></u></i><b>${eur(c.v)}</b><em>${c.n} fact.</em></div>`).join('')}
+    ${cls.length>12?`<button class="btn s" id="caTous" style="margin-top:8px">${CAF.tous?'Voir les 12 premiers':'Voir les '+cls.length+' clients'}</button>`:''}</section>
+  </div>
+  <section class="card"><div class="row" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3>Mois par mois</h3><button class="btn s" id="caXls">Exporter cette vue (Excel)</button></div>
+   <div class="scroll"><table class="stack"><thead><tr><th>Mois</th><th class="n">Forfaits</th><th class="n">Interventions</th><th class="n">Privat</th>${ks.some(k=>parM[k].AU||parM[k].AV)?'<th class="n">Autres / avoirs</th>':''}<th class="n">Total HT</th><th class="n">vs N-1</th><th class="n">Factures</th></tr></thead><tbody>
+   ${ks.map(k=>{const m=parM[k],p=parMP[k];return `<tr class="click${k===CAM?' on':''}" data-camk="${k}"><td style="text-transform:capitalize">${esc(caNomM(k))}</td><td class="n">${m.FF?eur(m.FF):''}</td><td class="n">${m.FI?eur(m.FI):''}</td><td class="n">${m.FP?eur(m.FP):''}</td>${ks.some(k=>parM[k].AU||parM[k].AV)?`<td class="n">${m.AU+m.AV?eur(m.AU+m.AV):''}</td>`:''}<td class="n"><b>${m.t?eur(m.t):''}</b></td><td class="n">${p&&m.t?EV(ev(m.t,p)):''}</td><td class="n mut">${m.n||''}</td></tr>`}).join('')}
+   <tr class="st"><td>Total</td>${['FF','FI','FP'].map(x=>`<td class="n">${eur(ks.reduce((a,k)=>a+parM[k][x],0))}</td>`).join('')}${ks.some(k=>parM[k].AU||parM[k].AV)?`<td class="n">${eur(ks.reduce((a,k)=>a+parM[k].AU+parM[k].AV,0))}</td>`:''}<td class="n"><b>${eur(tot)}</b></td><td class="n">${prevOk&&totP?EV(ev(tot,totP)):''}</td><td class="n">${nbF}</td></tr></tbody></table></div></section>
+  ${CAM?caDetail(caMois(CAM)):''}
+  <p class="mut" style="margin-top:18px">Montants HT par mois de facture (FF = forfaits, FI = interventions, FP = privat). Chaque avoir est déduit de la facture qu'il annule ; avoirs lus en <b>${S.params.caAvHT?'HT':'TTC'}</b> <button class="btn s" id="caAvMode">passer en ${S.params.caAvHT?'TTC':'HT'}</button>. Une facture mal numérotée se corrige dans le détail du mois.</p>`};
+const caBtns=()=>`<label class="btn p" style="cursor:pointer">Importer les factures<input type="file" id="caFile" accept=".xlsx,.csv,.txt" hidden></label><label class="btn" style="cursor:pointer">Importer les avoirs<input type="file" id="caFileAv" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" id="caPaste">Coller</button>`;
+let CAF={du:'',au:'',cl:new Set(),sg:'',ty:'',tous:false};
+const caNomM=k=>{const s=D(k+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)};
+const caShift=(k,n)=>{const d=D(k+'-01');d.setDate(1);d.setMonth(d.getMonth()+n);return iso(d).slice(0,7)};
+const caRange=(a,b)=>{const o=[];for(let k=a;k<=b&&o.length<60;k=caShift(k,1))o.push(k);return o};
+function caAll(){const out=[],noms=new Map();
+  for(const[k,c]of Object.entries(S.cam))for(const l of c.lignes||[]){const av=isAv(l),cl=av?(avMatch(l)?.c||l.c):l.c,ck=nomN(cl);if(!noms.has(ck))noms.set(ck,String(cl).trim());out.push({k,n:l.n,v:caHT(l),ty:caTypeL(l),sg:sgL(l),ck,av})}
+  for(const l of out)l.cn=noms.get(l.ck);return out}
+const caFiltre=(all,a,b)=>all.filter(l=>l.k>=a&&l.k<=b&&(!CAF.cl.size||CAF.cl.has(l.ck))&&(!CAF.sg||l.sg===CAF.sg)&&(!CAF.ty||l.ty===CAF.ty));
 function caSuspect(l,k){if(isAv(l)||String(l.n).slice(0,2)!=='FF'||(S.params.caType||{})[l.n])return false;const u=l.c.toUpperCase();let autres=0,ff=0;
   for(const[k2,c]of Object.entries(S.cam)){if(k2===k||!c.lignes)continue;autres++;if(c.lignes.some(x=>x.c.toUpperCase()===u&&String(x.n).slice(0,2)==='FF'))ff++}return autres>=2&&ff===0}
 function caDetail(m){if(!m)return '';const nm=(s=>s[0].toUpperCase()+s.slice(1))(nomMois(m.k))+' '+m.k.slice(0,4);
@@ -850,19 +908,30 @@ function caImport(rows,avoirs){const L=caParse(rows);if(avoirs)L.forEach(l=>l.av
   let nv=0,maj=0;for(const k of ks)for(const l of par[k]){const o=S.cam[k]?.lignes?.find(x=>x.n===l.n);if(!o)nv++;else if(JSON.stringify(o)!==JSON.stringify(l))maj++}
   for(const k of ks){const old=new Map((S.cam[k]?.lignes||[]).map(l=>[l.n,l]));for(const l of par[k])old.set(l.n,l);S.cam[k]={lignes:[...old.values()],importeLe:TODAY,par:USER?.email||''}}
   if(Object.keys(SGAPP).length)S.params.caSG={...SGAPP,...(S.params.caSG||{})};
-  save();CAY=ks[ks.length-1].slice(0,4);CAM=ks[ks.length-1];render();journal('import CA',{mois:ks,n:L.length,nv,maj});
+  save();CAF.du=CAF.au='';CAM='';render();journal('import CA',{mois:ks,n:L.length,nv,maj});
   toast(`${L.length} ${avoirs?'avoir':'document'}(s) lus sur ${ks.length} mois : ${nv} ajouté(s), ${maj} mis à jour, ${L.length-nv-maj} déjà présent(s)`)}
-function caXls(){const rows=[['Mois','Forfaits','Interventions','Privat','Autres','Avoirs','Total CA mensuel','dont impayé','Source']];
-  for(let i=0;i<12;i++){const m=caMois(CAY+'-'+String(i+1).padStart(2,'0'));rows.push([nomMois(m.k)+' '+CAY,m.t.FF,m.t.FI,m.t.FP,m.t.AU,m.t.AV,m.tot,m.imp,m.src==='ebp'?'EBP':m.src==='appli'?'Provisoire':''])}
-  const c=v=>typeof v==='number'?String(v).replace('.',','):/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Chiffre d affaires mensuel '+CAY+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function caXls(){const all=caAll(),sel=caFiltre(all,CAF.du,CAF.au),ks=caRange(CAF.du,CAF.au),c=v=>typeof v==='number'?String(r2(v)).replace('.',','):/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+  const rows=[['Chiffre d\'affaires HT',caNomM(CAF.du)+' à '+caNomM(CAF.au)+(CAF.cl.size||CAF.sg||CAF.ty?' (filtré)':'')],[],['Mois','Forfaits','Interventions','Privat','Autres / avoirs','Total HT']];
+  for(const k of ks){const L=sel.filter(l=>l.k===k),t=x=>L.filter(l=>l.ty===x).reduce((a,l)=>a+l.v,0);rows.push([caNomM(k),t('FF'),t('FI'),t('FP'),t('AU')+t('AV'),L.reduce((a,l)=>a+l.v,0)])}
+  rows.push(['Total','','','','',sel.reduce((a,l)=>a+l.v,0)],[],['Client','Sous-groupe','Factures','CA HT']);
+  const m=new Map();for(const l of sel){const x=m.get(l.ck)||{n:l.cn,g:l.sg,f:0,v:0};x.v+=l.v;if(!l.av)x.f++;m.set(l.ck,x)}
+  [...m.values()].sort((a,b)=>b.v-a.v).forEach(x=>rows.push([x.n,x.g,x.f,x.v]));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Chiffre d affaires '+CAF.du+' a '+CAF.au+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 /* ---------- Routage et évènements ---------- */
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+view));
   $('#main').innerHTML=V[view]();header();
 }
-$('#main').addEventListener('click',e=>{const b=e.target.closest('[data-camk]');if(b&&b.tagName!=='BUTTON'){CAM=b.dataset.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}});
+$('#main').addEventListener('click',e=>{const t=e.target,q=x=>t.closest(x);let b;
+  if(q('select,input,option'))return;
+  if(b=q('[data-camk]')){if(b.tagName==='BUTTON'&&b.closest('#caDet'))return;CAM=CAM===b.dataset.camk?'':b.dataset.camk;render();if(CAM)document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'});return}
+  if(b=q('[data-cap]')){[CAF.du,CAF.au]=b.dataset.cap.split('|');CAM='';render();return}
+  if(b=q('[data-caclx]')){CAF.cl.delete(b.dataset.caclx);render();return}
+  if(b=q('[data-caclf]')){const k=b.dataset.caclf;CAF.cl.has(k)?CAF.cl.delete(k):CAF.cl.add(k);render();return}
+  if(b=q('[data-casgf]')){CAF.sg=CAF.sg===b.dataset.casgf?'':b.dataset.casgf;render();return}
+  if(q('#caRaz')){CAF.cl.clear();CAF.sg='';CAF.ty='';render();return}
+  if(q('#caTous')){CAF.tous=!CAF.tous;render();return}});
 document.addEventListener('toggle',e=>{if(e.target.id==='fbox')FOPEN=e.target.open;if(e.target.id==='ivbox')IVOPEN=e.target.open},true);
 window.addEventListener('hashchange',()=>{if(USER)render()});
 $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
@@ -909,7 +978,9 @@ $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplet
   else if(t.dataset.rcli){ouvertes().filter(f=>f.clientId===t.dataset.rcli&&!bloque(f)&&prevu(f)<TODAY).forEach(f=>t.checked?RSEL.add(f.id):RSEL.delete(f.id));render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
   else if(t.id==='fm'&&t.value){FM=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
-  else if(t.id==='caY'){CAY=t.value;render()}
+  else if(t.id==='caDu'||t.id==='caAu'){CAF[t.id==='caDu'?'du':'au']=t.value;if(CAF.du>CAF.au)CAF[t.id==='caDu'?'au':'du']=t.value;render()}
+  else if(t.id==='caSg'){CAF.sg=t.value;render()}else if(t.id==='caTy'){CAF.ty=t.value;render()}
+  else if(t.id==='caCl'){const v=nomN(t.value);if(v&&caAll().some(l=>l.ck===v)){CAF.cl.add(v);render();refocus('#caCl')}}
   else if(t.dataset.catype){const n=t.dataset.catype,T={...(S.params.caType||{})};delete T[n];S.params.caType=T;const def=caType(n);if(t.value!==def)T[n]=t.value;S.params.caType=T;save();render();toast(T[n]?'Facture '+n+' rangée en '+{FF:'forfait',FI:'intervention',FP:'privat',AU:'autre',AV:'avoir'}[t.value]:'Rangement d\'origine rétabli')}
   else if(t.dataset.casg!==undefined){S.params.caSG={...(S.params.caSG||{}),[t.dataset.casg.trim().toUpperCase()]:t.value};save();render();toast('Sous-groupe enregistré pour ce client')}
   else if((t.id==='caFile'||t.id==='caFileAv')&&t.files[0]){const file=t.files[0],av=t.id==='caFileAv';try{if(/\.xlsx$/i.test(file.name))caImport(await readXlsxAll(await file.arrayBuffer()),av);else{let s=await file.text();if(s.includes(String.fromCharCode(0xFFFD)))s=new TextDecoder('windows-1252').decode(await file.arrayBuffer());caImport(parseCSV(s),av)}}catch(_){toast('Fichier illisible : enregistrez-le en .xlsx ou .csv')}t.value=''}
