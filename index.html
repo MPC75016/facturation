@@ -534,7 +534,7 @@ function doImport(){
     const numero=String(g(r,'num')||'').trim(),cn=String(g(r,'client')||'').trim(),solde=num(g(r,'solde')!==''?g(r,'solde'):g(r,'ttc'));
     if(/total/i.test(String(g(r,'prev')))||/total/i.test(numero)||!cn||!solde){skip++;continue}
     const grp=String(g(r,'groupe')||'').trim()||groupeAlias(cn);
-    const cc=normCode(g(r,'code'));let c=(cc&&S.clients.find(x=>x.code===cc))||S.clients.find(x=>norm(x.nom)===norm(cn)&&(!cc||!x.code));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:'',code:cc};S.clients.push(c)}else{if(grp)c.groupe=grp;if(cc&&!c.code)c.code=cc}
+    let cc=normCode(g(r,'code'));if(!cc&&/^[A-Z]{1,4}\d{2,}$/i.test(cn)&&S.clients.some(x=>x.code===normCode(cn)))cc=normCode(cn);let c=(cc&&S.clients.find(x=>x.code===cc))||S.clients.find(x=>norm(x.nom)===norm(cn)&&(!cc||!x.code));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:'',code:cc};S.clients.push(c)}else{if(grp)c.groupe=grp;if(cc&&!c.code)c.code=cc}
     if(grp&&!S.params.regles[grp])S.params.regles[grp]={...regle('Autres')};
     const prev=pDate(g(r,'prev')),obs=String(g(r,'obs')||'').trim();
     if(!numero){const date=pDate(g(r,'date'))||prev||TODAY;S.factures.push({id:uid(),num:'Promesse',promesse:true,clientId:c.id,date,ttc:solde,paiements:[],relances:[],prevu:prev,suivi:'',obs:obs||'Promesse de paiement (ligne sans n° de facture)'});prom++;continue}
