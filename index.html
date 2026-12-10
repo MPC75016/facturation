@@ -129,7 +129,7 @@ tr.click{cursor:pointer}tr.click:hover,tr.on{background:var(--panel)}
   </div>
 </header>
 <nav id="nav">
-  <a href="#tableau">Tableau de bord</a><a href="#factures">Factures</a><a href="#relances">Relances</a><a href="#ca">Chiffre d'affaires</a><a href="#afacturer">Interventions</a><a href="#forfaits">Forfaits</a><a href="#clients">Clients</a><a href="#import">Import EBP</a><a href="#reglages">Réglages</a>
+  <a href="#tableau">Tableau de bord</a><a href="#factures">Factures</a><a href="#reglements">Règlements</a><a href="#relances">Relances</a><a href="#ca">Chiffre d'affaires</a><a href="#afacturer">Interventions</a><a href="#forfaits">Forfaits</a><a href="#clients">Clients</a><a href="#import">Import EBP</a><a href="#reglages">Réglages</a>
 </nav>
 <main class="band" id="main"></main>
 <div id="lock"><form id="lockF" class="lbox"><h1>Encaissements</h1><p id="lockMsg"></p><div id="lockFields"></div><p id="lockErr" role="alert"></p><button class="btn p" id="lockBtn"></button><div id="lockLinks" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"></div></form></div>
@@ -949,6 +949,102 @@ function caXls(){const all=caAll(),sel=caFiltre(all,CAF.du,CAF.au),ks=caRange(CA
   const m=new Map();for(const l of sel){const x=m.get(l.ck)||{n:l.cn,g:l.sg,f:0,v:0};x.v+=l.v;if(!l.av)x.f++;m.set(l.ck,x)}
   [...m.values()].sort((a,b)=>b.v-a.v).forEach(x=>rows.push([x.n,x.g,x.f,x.v]));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Chiffre d affaires '+CAF.du+' a '+CAF.au+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+
+/* ---------- Règlements : consulter et saisir les règlements reçus ---------- */
+const RG0={du:'',au:'',q:'',mode:'',aff:''};let RG={...RG0};
+const horsRegl=p=>p.regl||p.mode==='Import EBP'||/^Soldée/.test(p.mode||'');
+function reglListe(){const L=[];
+  const vu=new Set();
+  for(const r of S.regl||[]){let aff=r.affecte||[],a=aff.reduce((s,x)=>s+num(x.montant),0);
+    // règlement EBP qui indique ses factures (même si elles ne sont pas suivies dans l'appli ou déjà soldées)
+    if(!r.manuel&&a<num(r.montant)-0.01&&(r.nums||[]).length){const dejaN=new Set(aff.map(x=>x.num));aff=aff.concat(r.nums.filter(n=>!dejaN.has(n)).map(n=>({num:n,montant:null})));a=num(r.montant)}
+    (r.nums||[]).forEach(n=>vu.add(key(r.client)+'|'+n+'|'+num(r.montant).toFixed(2)));
+    L.push({src:'regl',id:r.id,date:r.date,client:r.client,code:r.code||'',montant:num(r.montant),mode:r.mode||'',lib:r.lib||'',aff,totAff:r2(a),manuel:!!r.manuel})}
+  for(const f of S.factures)(f.paiements||[]).forEach((p,i)=>{if(horsRegl(p))return;const c=client(f.clientId);
+    if(vu.has(key(c.nom)+'|'+f.num+'|'+num(p.montant).toFixed(2)))return; // déjà présent dans les règlements importés d'EBP
+    L.push({src:'fact',id:'f|'+f.id+'|'+i,fid:f.id,pi:i,date:p.date,client:c.nom,code:c.code||'',montant:num(p.montant),mode:p.mode||'',lib:p.ref||'',aff:[{num:f.num,montant:num(p.montant)}],totAff:num(p.montant),manuel:true})});
+  return L.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0)}
+const affEtat=x=>x.totAff>=x.montant-0.01?['Affecté','t-paid']:x.totAff>0.005?['Partiel','t-part']:['Non affecté','t-lit'];
+function reglFiltre(L){const q=norm(RG.q);return L.filter(x=>(!RG.du||x.date>=RG.du)&&(!RG.au||x.date<=RG.au)&&(!RG.mode||x.mode===RG.mode)
+  &&(!RG.aff||affEtat(x)[0]===RG.aff)&&(!q||norm([x.client,x.code,x.lib,x.aff.map(a=>a.num).join(' '),String(x.montant).replace('.',',')].join(' ')).includes(q)))}
+V.reglements=()=>{const all=reglListe(),L=reglFiltre(all),tot=L.reduce((a,x)=>a+x.montant,0),nonAff=L.reduce((a,x)=>a+Math.max(0,x.montant-x.totAff),0);
+  const m0=TODAY.slice(0,7)+'-01',dm=D(m0);dm.setMonth(dm.getMonth()-1);const pm0=iso(dm),pm1=addDays(m0,-1),d3=D(m0);d3.setMonth(d3.getMonth()-2);
+  const presets=[['Ce mois',m0,TODAY],['Mois dernier',pm0,pm1],['3 derniers mois',iso(d3),TODAY],['Cette année',TODAY.slice(0,4)+'-01-01',TODAY],['Tout','','']];
+  const modes=[...new Set([...MODES,...all.map(x=>x.mode).filter(Boolean)])];
+  return `<div class="tools"><h2 style="margin-right:auto">Règlements</h2><button class="btn" id="rgXls">Exporter (Excel)</button><button class="btn p" id="addR">+ Nouveau règlement</button></div>
+  <section class="card">
+   <div class="tools" style="margin-bottom:10px"><span class="mut">Période</span>${presets.map(([l,a,b])=>`<button class="chip${RG.du===a&&RG.au===b?' on':''}" data-rgp="${a}|${b}">${l}</button>`).join('')}
+    <label class="mut">du <input type="date" id="rgDu" value="${RG.du}"></label><label class="mut">au <input type="date" id="rgAu" value="${RG.au}"></label></div>
+   <div class="tools"><input id="rgq" placeholder="Rechercher : client, n° client, n° de facture, montant, référence…" value="${esc(RG.q)}" style="flex:1;min-width:240px">
+    <select id="rgMode"><option value="">Tous les modes</option>${modes.map(m=>`<option${RG.mode===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+    <select id="rgAff"><option value="">Toutes affectations</option>${['Affecté','Partiel','Non affecté'].map(m=>`<option${RG.aff===m?' selected':''}>${m}</option>`).join('')}</select>
+    ${JSON.stringify(RG)!==JSON.stringify(RG0)?'<button class="btn s" id="rgRaz">Effacer les filtres</button>':''}</div>
+  </section>
+  <p><b>${L.length}</b> règlement${L.length>1?'s':''} · <b>${eur(tot)}</b> reçus${nonAff>0.005?` · <span class="tag t-lit">${eur(nonAff)} non affectés à une facture</span>`:''}</p>
+  ${L.length?`<table class="stack"><thead><tr><th>Date</th><th>Client</th><th class="n">Montant</th><th>Mode</th><th>Référence</th><th>Factures réglées</th><th>Affectation</th><th></th></tr></thead><tbody>
+  ${L.slice(0,500).map(x=>{const[e,c]=affEtat(x);return `<tr><td>${fr(x.date)}</td><td><b>${esc(x.client)}</b>${x.code?` <span class="mut">${esc(x.code)}</span>`:''}</td><td class="n"><b>${eur(x.montant)}</b></td><td>${esc(x.mode)}</td>
+   <td class="mut">${esc(x.lib)}${x.src==='fact'?`${x.lib?'<br>':''}saisi depuis la facture`:x.manuel?'':`${x.lib?'<br>':''}import EBP`}</td><td>${x.aff.map(a=>esc(a.num)+(x.aff.length>1&&a.montant!=null?' <span class="mut">('+eur(num(a.montant))+')</span>':'')).join('<br>')||'—'}</td>
+   <td><span class="tag ${c}">${e}</span></td><td><button class="btn s" data-vreg="${esc(x.id)}">Voir</button></td></tr>`}).join('')}</tbody></table>${L.length>500?'<p class="mut">Seuls les 500 plus récents sont affichés : affinez la recherche.</p>':''}`
+  :'<p class="mut">Aucun règlement pour ces critères.</p>'}`};
+
+function voirRegl(id){const x=reglListe().find(y=>y.id===id);if(!x)return;const[e,c]=affEtat(x);
+  open(`<h3>Règlement de ${esc(x.client)}</h3><p class="mut">${x.src==='fact'?'Saisi depuis la facture':x.manuel?'Saisi dans l\'appli':'Importé depuis EBP'}</p>
+   <table><tbody><tr><td class="mut">Date</td><td><b>${fr(x.date)}</b></td></tr><tr><td class="mut">Montant</td><td><b>${eur(x.montant)}</b></td></tr><tr><td class="mut">Mode</td><td>${esc(x.mode)}</td></tr>
+   ${x.lib?`<tr><td class="mut">Référence</td><td>${esc(x.lib)}</td></tr>`:''}<tr><td class="mut">Affectation</td><td><span class="tag ${c}">${e}</span>${x.montant-x.totAff>0.005?' <span class="mut">'+eur(x.montant-x.totAff)+' non affectés</span>':''}</td></tr></tbody></table>
+   <h3 style="margin-top:14px">Factures réglées</h3>${x.aff.length?`<table><tbody>${x.aff.map(a=>{const f=factures().find(f=>f.num===a.num);return `<tr><td><b>${esc(a.num)}</b>${f?` <span class="mut">du ${fr(f.date)} · ${eur(num(f.ttc))} TTC · reste ${eur(reste(f))}</span>`:''}</td><td class="n">${a.montant==null?'<span class="mut">indiquée dans EBP</span>':eur(num(a.montant))}</td></tr>`}).join('')}</tbody></table>`:'<p class="mut">Aucune facture.</p>'}
+   <div class="tools" style="margin-top:16px">${x.src==='regl'?'<button class="btn p" id="rgEdit">Modifier</button>':''}<button class="btn d" id="rgDel">Supprimer</button><button class="btn" data-close>Fermer</button></div>`);
+  const ed=$('#rgEdit');if(ed)ed.onclick=()=>formRegl((S.regl||[]).find(r=>r.id===x.id));
+  $('#rgDel').onclick=()=>ask('Supprimer ce règlement de '+eur(x.montant)+' ('+x.client+') ? Les factures concernées redeviennent dues.',()=>{
+    if(x.src==='fact'){const f=S.factures.find(f=>f.id===x.fid);if(f)f.paiements.splice(x.pi,1)}
+    else{for(const f of S.factures)if((f.paiements||[]).some(p=>p.regl===x.id))f.paiements=f.paiements.filter(p=>p.regl!==x.id);S.regl=S.regl.filter(r=>r.id!==x.id)}
+    HC=null;save();close();render();toast('Règlement supprimé')})}
+
+function formRegl(r){const edit=!!r;r=r||{id:'M'+uid(),date:TODAY,client:'',code:'',montant:'',mode:'Virement',lib:'',affecte:[],manuel:true};
+  const cl=[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom));
+  const cli0=cl.find(c=>r.clientId?c.id===r.clientId:(r.code&&c.code===r.code)||key(c.nom)===key(r.client));
+  const deja={};(r.affecte||[]).forEach(a=>deja[a.num]=num(a.montant));
+  open(`<h3>${edit?'Modifier le règlement':'Nouveau règlement'}</h3><form class="form" id="fr">
+   <label>Client<input name="cq" id="rgCq" list="rgCl" required autocomplete="off" placeholder="Nom ou n° client…" value="${esc(cli0?cliLab(cli0):r.client)}"><datalist id="rgCl">${cl.map(c=>`<option value="${esc(cliLab(c))}">`).join('')}</datalist></label>
+   <div class="two"><label>Date du règlement<input type="date" name="d" required value="${r.date}"></label><label>Montant reçu (€)<input name="m" id="rgM" inputmode="decimal" required value="${esc(String(r.montant).replace('.',','))}"></label></div>
+   <div class="two"><label>Mode<select name="mode">${[...new Set([...MODES,r.mode])].filter(Boolean).map(m=>`<option${m===r.mode?' selected':''}>${esc(m)}</option>`).join('')}</select></label><label>Référence (n° de chèque, libellé du virement…)<input name="lib" value="${esc(r.lib)}"></label></div>
+   <div id="rgFa"></div>
+   <p id="rgErr" role="alert" style="color:var(--coral)"></p>
+   <div class="tools"><button class="btn p">Enregistrer le règlement</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
+  const cliDe=v=>{v=String(v||'').trim();return cl.find(c=>cliLab(c)===v)||cl.find(c=>c.code&&normCode(c.code)===normCode(v))||cl.find(c=>key(c.nom)===key(v))};
+  const affs=()=>[...box.querySelectorAll('[data-rgf]')].filter(i=>i.closest('tr').querySelector('input[type=checkbox]').checked).map(i=>({fid:i.dataset.rgf,m:r2(num(i.value))})).filter(a=>a.m>0);
+  const majTot=()=>{const m=num($('#rgM').value),a=affs().reduce((s,x)=>s+x.m,0),t=$('#rgTot');if(t)t.innerHTML=`Affecté aux factures : <b>${eur(a)}</b> sur ${eur(m)}${m-a>0.005?` · <span class="tag t-lit">${eur(m-a)} non affectés</span>`:a-m>0.005?` · <span class="tag t-late">${eur(a-m)} de trop</span>`:' · <span class="tag t-paid">tout est affecté</span>'}`};
+  const dispo=f=>r2(reste(f)+(f.paiements||[]).filter(p=>p.regl===r.id).reduce((s,p)=>s+num(p.montant),0));
+  const facs=()=>{const c=cliDe($('#rgCq').value),w=$('#rgFa');if(!c){w.innerHTML='<p class="mut">Choisissez le client pour voir ses factures à régler.</p>';return}
+    const L=factures().filter(f=>f.clientId===c.id&&(dispo(f)>0.005||deja[f.num])).sort((a,b)=>a.date<b.date?-1:1);
+    if(!L.length){w.innerHTML='<p class="mut">Aucune facture due pour ce client : le règlement sera enregistré sans affectation.</p>';return}
+    w.innerHTML=`<p style="margin:10px 0 4px"><b>Factures réglées par ce paiement</b> <button type="button" class="btn s" id="rgAuto">Répartir automatiquement</button></p>
+     <table><thead><tr><th></th><th>Facture</th><th class="n">Reste dû</th><th class="n">Montant affecté</th></tr></thead><tbody>${L.map(f=>{const d=dispo(f),v=deja[f.num];return `<tr><td><input type="checkbox" ${v?'checked':''} aria-label="Régler ${esc(f.num)}" style="min-height:auto"></td>
+      <td><b>${esc(f.num)}</b> <span class="mut">du ${fr(f.date)}</span></td><td class="n">${eur(d)}</td><td class="n"><input data-rgf="${f.id}" data-max="${d}" inputmode="decimal" value="${v?String(v).replace('.',','):''}" style="width:110px;text-align:right"></td></tr>`}).join('')}</tbody></table><p class="mut" id="rgTot"></p>`;
+    box.querySelectorAll('[data-rgf]').forEach(i=>{const cb=i.closest('tr').querySelector('input[type=checkbox]');
+      cb.onchange=()=>{if(cb.checked&&!num(i.value)){const rest=num($('#rgM').value)-affs().reduce((s,x)=>s+x.m,0);i.value=String(r2(Math.max(0,Math.min(num(i.dataset.max),rest||num(i.dataset.max))))).replace('.',',')}if(!cb.checked)i.value='';majTot()};
+      i.oninput=()=>{cb.checked=num(i.value)>0;majTot()}});
+    $('#rgAuto').onclick=()=>{let rest=num($('#rgM').value);box.querySelectorAll('[data-rgf]').forEach(i=>{const cb=i.closest('tr').querySelector('input[type=checkbox]'),m=r2(Math.max(0,Math.min(num(i.dataset.max),rest)));rest=r2(rest-m);cb.checked=m>0;i.value=m>0?String(m).replace('.',','):''});majTot()};
+    majTot()};
+  $('#rgCq').onchange=()=>{Object.keys(deja).forEach(k=>delete deja[k]);facs()};$('#rgM').oninput=majTot;facs();
+  $('#fr').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),c=cliDe(d.cq),m=r2(num(d.m)),A=affs(),err=$('#rgErr');
+    if(!c){err.textContent='Client introuvable : choisissez-le dans la liste.';return}
+    if(!(m>0)){err.textContent='Indiquez le montant reçu.';return}
+    if(A.reduce((s,x)=>s+x.m,0)-m>0.005){err.textContent='Le total affecté dépasse le montant reçu.';return}
+    for(const a of A){const f=S.factures.find(f=>f.id===a.fid);if(a.m-dispo(f)>0.005){err.textContent='Le montant affecté à '+f.num+' dépasse son reste dû.';return}}
+    for(const f of S.factures)if((f.paiements||[]).some(p=>p.regl===r.id))f.paiements=f.paiements.filter(p=>p.regl!==r.id);
+    const aff=A.map(a=>{const f=S.factures.find(f=>f.id===a.fid);f.paiements=f.paiements||[];f.paiements.push({date:d.d,montant:a.m,mode:d.mode,confirmee:true,regl:r.id,ref:d.lib});return{num:f.num,montant:a.m}});
+    const o={...r,date:d.d,client:c.nom,clientId:c.id,code:c.code||'',montant:m,mode:d.mode,lib:String(d.lib||'').trim(),nums:aff.map(a=>a.num),affecte:aff};
+    if(edit)S.regl=S.regl.map(x=>x.id===r.id?o:x);else (S.regl=S.regl||[]).push(o);
+    HC=null;save();journal(edit?'modification règlement':'saisie règlement',{client:c.nom,montant:m,factures:o.nums});close();render();toast(edit?'Règlement modifié':'Règlement enregistré')}}
+
+function reglXls(){const L=reglFiltre(reglListe()),c=v=>typeof v==='number'?String(r2(v)).replace('.',','):/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+  const rows=[['Date','Client','N° client','Montant','Mode','Référence','Factures','Affectation','Non affecté','Origine']].concat(L.map(x=>[fr(x.date),x.client,x.code,x.montant,x.mode,x.lib,x.aff.map(a=>a.num+(a.montant==null?'':' ('+String(r2(num(a.montant))).replace('.',',')+')')).join(' '),affEtat(x)[0],r2(Math.max(0,x.montant-x.totAff)),x.src==='fact'?'Facture':x.manuel?'Saisie':'Import EBP']));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')],{type:'text/csv'}));a.download='Reglements'+(RG.du?' '+RG.du:'')+(RG.au?' a '+RG.au:'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('#main').addEventListener('click',e=>{if(location.hash!=='#reglements')return;const t=e.target,b=t.closest('button');if(!b)return;
+  if(b.dataset.vreg)voirRegl(b.dataset.vreg);else if(b.id==='addR')formRegl();else if(b.id==='rgXls')reglXls();
+  else if(b.dataset.rgp!=null){[RG.du,RG.au]=b.dataset.rgp.split('|');render()}else if(b.id==='rgRaz'){RG={...RG0};render()}});
+$('#main').addEventListener('input',e=>{if(e.target.id!=='rgq')return;RG.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#rgq');q.focus();q.setSelectionRange(p,p)});
+$('#main').addEventListener('change',e=>{const t=e.target;if(t.id==='rgDu'){RG.du=t.value;render()}else if(t.id==='rgAu'){RG.au=t.value;render()}else if(t.id==='rgMode'){RG.mode=t.value;render()}else if(t.id==='rgAff'){RG.aff=t.value;render()}});
 /* ---------- Routage et évènements ---------- */
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
