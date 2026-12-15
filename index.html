@@ -1072,7 +1072,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(t.id==='addF')formFacture();else if(t.id==='addC')formClient();else if(t.id==='renC'){const n=appliquerNoms();if(n)save();render();toast(n?n+' client(s) renommé(s) d\'après leur n° client':'Aucun client à renommer : il faut un n° client et un nom de site dans le suivi des envois (ou saisi dans la fiche)')}
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
-  else if(t.id==='addFo')formForfait();else if(t.id==='colleEBP')pointerEBP();else if(t.id==='seedFo')ask('Ajouter au suivi les clients de votre fichier (15, 25 et 1er du mois) avec leur n° client EBP ? Les forfaits déjà créés seront complétés, pas dupliqués.',preremplir);else if(t.id==='xlsFo')xlsSuivi();else if(t.id==='archFo'){let n=0;S.forfaits.forEach(fo=>{if(!fo.campagne&&fo.actif!==false){fo.actif=false;fo.info=(fo.info?fo.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';n++}});save();render();toast(n+' ancien(s) forfait(s) archivé(s)')}else if(t.id==='cfReset'){CF={q:'',camp:'',st:'',g:'',soc:''};render()}else if(d.horsdel!==undefined){const H=S.fmois['hors:'+FM];H.lignes.splice(+d.horsdel,1);S.fmois['hors:'+FM]={...H};save();render()}else if(d.horsadd!==undefined){const h=S.fmois['hors:'+FM].lignes[+d.horsadd],dd=+String(h.date||'').slice(8,10);formForfait(null,{client:h.nom,designation:'',code:h.code,ht:num(h.ht),campagne:dd>=27||dd<=3?'1':dd>=20?'25':'15',_hors:+d.horsadd})}else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
+  else if(t.id==='addFo')formForfait();else if(t.id==='colleEBP')pointerEBP();else if(t.id==='seedFo')ask('Ajouter au suivi les clients de votre fichier (15, 25 et 1er du mois) avec leur n° client EBP ? Les forfaits déjà créés seront complétés, pas dupliqués.',preremplir);else if(t.id==='xlsFo')xlsSuivi();else if(t.id==='archFo'){let n=0;S.forfaits.forEach(fo=>{if(!fo.campagne&&fo.actif!==false){fo.actif=false;fo.info=(fo.info?fo.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';n++}});save();render();toast(n+' ancien(s) forfait(s) archivé(s)')}else if(t.id==='cfReset'){CF={q:'',camp:'',st:'',g:''};render()}else if(d.horsdel!==undefined){const H=S.fmois['hors:'+FM];H.lignes.splice(+d.horsdel,1);S.fmois['hors:'+FM]={...H};save();render()}else if(d.horsadd!==undefined){const h=S.fmois['hors:'+FM].lignes[+d.horsadd],dd=+String(h.date||'').slice(8,10);formForfait(null,{client:h.nom,designation:'',code:h.code,ht:num(h.ht),campagne:dd>=27||dd<=3?'1':dd>=20?'25':'15',_hors:+d.horsadd})}else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
   else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
   else if(d.jour){filt={...FILT0,st:''};if(d.jour==='retard'){filt.st='En retard'}else{filt.pd1=filt.pd2=d.jour;filt.st='ouvertes'}FOPEN=false;location.hash='#factures'}else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='caXls')caXls();else if(t.id==='caAvMode'){S.params.caAvHT=!S.params.caAvHT;save();render();toast('Avoirs lus en '+(S.params.caAvHT?'HT':'TTC'))}else if(d.camk){CAM=d.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}else if(d.camdel)ask('Retirer l\'import EBP de '+nomMois(d.camdel)+' '+d.camdel.slice(0,4)+' ? Le mois repassera en calcul provisoire.',()=>{delete S.cam[d.camdel];save();render()});
@@ -1108,7 +1108,7 @@ $('#main').addEventListener('change',async e=>{const t=e.target;if(dateIncomplet
     else{f.paiements=(f.paiements||[]).concat({date:t.value,montant:reste(f),mode:'Virement',confirmee:true})}
     save();render();toast(ps.length?'Date de règlement réelle corrigée':'Facture marquée réglée le '+fr(t.value))}else if(t.id==='fI'){fI=t.value;render()}else if(t.dataset.rsel){t.checked?RSEL.add(t.dataset.rsel):RSEL.delete(t.dataset.rsel);render()}
   else if(t.dataset.rcli){ouvertes().filter(f=>f.clientId===t.dataset.rcli&&!bloque(f)&&enRetard(f)).forEach(f=>t.checked?RSEL.add(f.id):RSEL.delete(f.id));render()}else if(t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);render()}
-  else if(t.id==='fm'&&t.value){FM=t.value;render()}else if(['cfcamp','cfst','cfg','cfsoc'].includes(t.id)){CF[t.id.slice(2)]=t.value;render()}
+  else if(t.id==='fm'&&t.value){FM=t.value;render()}else if(['cfcamp','cfst','cfg'].includes(t.id)){CF[t.id.slice(2)]=t.value;render()}
   else if(t.dataset.env){const k=t.dataset.env+':'+FM,m=S.fmois[k]||{};S.fmois[k]=t.checked?{...m,envoyee:true,envoyeeLe:TODAY,par:USER?.email}:{...m,envoyee:false,envoyeeLe:'',par:''};save();render()}
   else if(t.id==='caDu'||t.id==='caAu'){CAF[t.id==='caDu'?'du':'au']=t.value;if(CAF.du>CAF.au)CAF[t.id==='caDu'?'au':'du']=t.value;render()}
   else if(t.id==='caSg'){CAF.sg=t.value;render()}else if(t.id==='caTy'){CAF.ty=t.value;render()}
@@ -1244,7 +1244,7 @@ function rouvrir(id){const s=suiviI(id);ask('Remettre cette intervention « à t
   if(s.notion){try{await notionCocher(id,'annuler')}catch(x){toast('Notion : '+x.message);return}}S.interv[id]={...s,statut:'a_traiter',notion:false};save();render()})}
 /* ---------- Suivi des envois : campagnes du 15, du 25 et du 1er ---------- */
 let FM=TODAY.slice(0,7);
-let CF={q:'',camp:'',st:'',g:'',soc:''};
+let CF={q:'',camp:'',st:'',g:''};
 const CAMPS=[['15','Campagne du 15'],['25','Campagne du 25'],['1','Campagne du 1er']];
 const moisTxt=m=>D(m+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
 const moisSuiv=m=>{const d=D(m+'-01');d.setMonth(d.getMonth()+1);return iso(d).slice(0,7)};
@@ -1279,12 +1279,12 @@ const ST_LIB={env:['Envoyée','#1f7a4d'],faite:['Faite, pas encore cochée','#b2
 function lignesSuivi(m){const A=attribution(m);
   return actifs(m).map(fo=>{const e=A[fo.id];return{fo,e,...etatFo(fo,m,e),camp:campDe(fo),grp:fo.groupe||clientDe(fo.client,codeFo(fo))?.groupe||''}})
    .sort((a,b)=>a.camp.localeCompare(b.camp)||a.grp.localeCompare(b.grp)||nomFo(a.fo).localeCompare(nomFo(b.fo)))}
-function filtreSuivi(L){const q=norm(CF.q);return L.filter(l=>(!CF.camp||l.camp===CF.camp)&&(!CF.g||l.grp===CF.g)&&(!CF.soc||(l.fo.societe||'')===CF.soc)
+function filtreSuivi(L){const q=norm(CF.q);return L.filter(l=>(!CF.camp||l.camp===CF.camp)&&(!CF.g||l.grp===CF.g)
   &&(!CF.st||(CF.st==='nonenv'?l.st!=='env':CF.st==='ecart'?l.ecart:l.st===CF.st))
   &&(!q||norm([l.fo.client,l.fo.designation,l.fo.code,l.fo.bdc,l.n,l.grp,l.fo.info,l.x.com].join(' ')).includes(q)))}
 V.forfaits=()=>{
   const ALL=lignesSuivi(FM),L=filtreSuivi(ALL),hors=(S.fmois['hors:'+FM]?.lignes)||[];
-  const grps=[...new Set(ALL.map(l=>l.grp).filter(Boolean))].sort(),socs=[...new Set(ALL.map(l=>l.fo.societe||'').filter(Boolean))].sort();
+  const grps=[...new Set(ALL.map(l=>l.grp).filter(Boolean))].sort();
   const seedOk=!S.forfaits.some(fo=>fo.campagne);
   const bloc=([p,lib])=>{const all=ALL.filter(l=>l.camp===p),xs=L.filter(l=>l.camp===p);if(!all.length)return '';
     const env=all.filter(l=>l.st==='env').length,manq=all.filter(l=>l.st==='retard').length,faite=all.filter(l=>l.st==='faite').length,dc=dateCamp(p,FM);
@@ -1303,43 +1303,36 @@ V.forfaits=()=>{
     <select id="cfcamp"><option value="">Toutes les campagnes</option>${CAMPS.map(([p,l])=>`<option value="${p}" ${CF.camp===p?'selected':''}>${l}</option>`).join('')}</select>
     <select id="cfst"><option value="">Tous les états</option>${[['nonenv','Pas encore envoyées'],['env','Envoyées'],['faite','Faites, pas cochées'],['retard','Manquantes'],['avenir','À faire']].map(([v,l])=>`<option value="${v}" ${CF.st===v?'selected':''}>${l}</option>`).join('')}</select>
     ${grps.length?`<select id="cfg"><option value="">Tous les groupes</option>${grps.map(g=>`<option ${CF.g===g?'selected':''}>${esc(g)}</option>`).join('')}</select>`:''}
-    ${socs.length?`<select id="cfsoc"><option value="">Toutes les sociétés</option>${socs.map(g=>`<option ${CF.soc===g?'selected':''}>${esc(g)}</option>`).join('')}</select>`:''}
-    ${CF.q||CF.camp||CF.st||CF.g||CF.soc?'<button class="btn" id="cfReset">Effacer les filtres</button>':''}</div>
+    
+    ${CF.q||CF.camp||CF.st||CF.g?'<button class="btn" id="cfReset">Effacer les filtres</button>':''}</div>
    ${ALL.length?CAMPS.map(bloc).join('')+blocSans(ALL):`<div class="empty">Aucun client dans le suivi${seedOk?' : cliquez sur « Préremplir avec mon fichier de suivi »':''}.</div>`}
    ${hors.length?`<section class="card" style="margin-bottom:18px;border-left:4px solid #b26a00"><h2 style="text-transform:none;margin-top:0">Dans la liste EBP mais pas dans le suivi (${hors.length})</h2>
     <p class="mut">Ces factures ont été collées mais ne correspondent à aucun client attendu ce mois-ci. Ajoutez-les au suivi si ce sont des forfaits réguliers.</p>
     <table class="stack"><thead><tr><th>Facture</th><th>Date</th><th>Client</th><th>N° client</th><th></th></tr></thead><tbody>${hors.map((h,i)=>`<tr><td>${esc(h.num)}</td><td>${fr(h.date)}</td><td>${esc(h.nom)}</td><td>${esc(h.code)}</td>
      <td style="white-space:nowrap"><button class="btn s p" data-horsadd="${i}">Ajouter au suivi</button> <button class="btn s" data-horsdel="${i}">Ignorer</button></td></tr>`).join('')}</tbody></table></section>`:''}
-   ${recapSoc(ALL)}
    ${S.forfaits.filter(fo=>fo.actif===false).length?`<p class="mut" style="margin-top:16px">${S.forfaits.filter(fo=>fo.actif===false).length} client(s) arrêté(s), masqué(s) : ${S.forfaits.filter(fo=>fo.actif===false).map(fo=>`<button class="lnk" data-editfo="${esc(fo.id)}">${esc(nomFo(fo))}</button>`).join(' ')}</p>`:''}`;
 };
 const blocSans=()=>'';
 function ligneSuivi(l){const{fo,x,n,htF,ecart,st}=l,[lib,col]=ST_LIB[st];
   return `<tr><td><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-env="${esc(fo.id)}" ${x.envoyee?'checked':''} style="width:24px;height:24px;min-height:auto"><span style="color:${col};font-size:14px;font-weight:600">${lib}</span></label>${x.envoyee?`<span class="mut" style="font-size:13px">${x.par==='liste EBP'?'pointée par liste EBP le '+fr(x.envoyeeLe):'le '+fr(x.envoyeeLe)+(x.par?' · '+esc(String(x.par).split('@')[0]):'')}</span>`:''}</td>
-   <td><b>${esc(nomFo(fo))}</b>${nomFo(fo)!==fo.client?`<br><span class="mut" style="font-size:14px">${esc(fo.client)}</span>`:''}${l.grp||fo.societe?`<br><span class="mut" style="font-size:13px">${esc([l.grp,fo.societe].filter(Boolean).join(' · '))}</span>`:''}</td>
+   <td><b>${esc(nomFo(fo))}</b>${nomFo(fo)!==fo.client?`<br><span class="mut" style="font-size:14px">${esc(fo.client)}</span>`:''}${l.grp?`<br><span class="mut" style="font-size:13px">${esc(l.grp)}</span>`:''}</td>
    <td>${fo.code?esc(fo.code):'<span style="color:#b26a00;font-size:14px">à renseigner</span>'}${fo.bdc?`<br><span class="mut" style="font-size:13px">BDC ${esc(fo.bdc)}</span>`:''}</td>
    <td><input data-fnum="${esc(fo.id)}" value="${esc(n)}" placeholder="N° FF…" style="width:140px">${!x.num&&l.e?'<br><span class="mut" style="font-size:13px">trouvée dans EBP</span>':''}</td>
    <td style="max-width:220px;font-size:14px">${esc(fo.info||'')}</td>
    <td><textarea data-fcom="${esc(fo.id)}" rows="2" placeholder="Commentaire" style="min-height:48px;min-width:150px;font-size:14px">${esc(x.com||'')}</textarea></td>
    <td style="white-space:nowrap"><button class="btn s p" data-sendfo="${esc(fo.id)}">Envoyer</button> <button class="btn s" data-editfo="${esc(fo.id)}">Modifier</button>${x.envoiA?`<br><span class="mut" style="font-size:13px">à ${esc(x.envoiA)}</span>`:''}</td></tr>`}
-function recapSoc(ALL){if(!ALL.some(l=>l.fo.societe))return '';const by={};
-  ALL.forEach(l=>{const k=l.fo.societe||'Sans société',o=by[k]=by[k]||{n:0,env:0,manq:0};o.n++;if(l.st==='env')o.env++;if(l.st==='retard')o.manq++});
-  const T=Object.values(by).reduce((a,o)=>({n:a.n+o.n,env:a.env+o.env,manq:a.manq+o.manq}),{n:0,env:0,manq:0});
-  return `<section class="card"><h2 style="text-transform:none;margin-top:0">Récap par société</h2><table><thead><tr><th>Société</th><th class="n">Factures attendues</th><th class="n">Envoyées</th><th class="n">Manquantes</th></tr></thead><tbody>
-   ${Object.entries(by).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${o.n}</td><td class="n">${o.env}</td><td class="n"${o.manq?' style="color:var(--coral);font-weight:600"':''}>${o.manq}</td></tr>`).join('')}
-   <tr style="font-weight:700"><td>Total</td><td class="n">${T.n}</td><td class="n">${T.env}</td><td class="n">${T.manq}</td></tr></tbody></table></section>`}
-function formForfait(fo,pre){const n=!fo;fo=fo||Object.assign({id:uid(),client:'',designation:'',ht:'',campagne:'1',code:'',groupe:'',societe:'',bdc:'',info:'',actif:true,debut:FM,fin:''},pre||{});
+function formForfait(fo,pre){const n=!fo;fo=fo||Object.assign({id:uid(),client:'',designation:'',ht:'',campagne:'1',code:'',groupe:'',bdc:'',info:'',actif:true,debut:FM,fin:''},pre||{});
   open(`<h3>${n?'Ajouter un client au suivi':esc(nomFo(fo))}</h3><form class="form" id="ffo">
    <div class="two"><label>Nom affiché (site)<input name="designation" value="${esc(fo.designation||'')}" placeholder="ex. Hippo Bercy"></label><label>Nom du client dans EBP<input name="client" list="cliList" required value="${esc(fo.client)}"><datalist id="cliList">${[...new Set(S.clients.map(c=>c.nom))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label></div>
    <div class="two"><label>N° client EBP<input name="code" value="${esc(fo.code||'')}" placeholder="CL00183"></label><label>Campagne d'envoi<select name="campagne">${CAMPS.map(([p,l])=>`<option value="${p}" ${campDe(fo)===p?'selected':''}>${l}</option>`).join('')}</select></label></div>
    <div class="two"><label>Montant HT habituel <span class="mut">(facultatif : sert seulement à distinguer deux factures d'un même client)</span><input name="ht" inputmode="decimal" value="${esc(String(fo.ht??'').replace('.',','))}"></label><label>N° de BDC<input name="bdc" value="${esc(fo.bdc||'')}"></label></div>
-   <div class="two"><label>Groupe<input name="groupe" value="${esc(fo.groupe||'')}" list="grpList"><datalist id="grpList">${[...new Set(S.forfaits.map(x=>x.groupe).filter(Boolean))].map(g=>`<option value="${esc(g)}">`).join('')}</datalist></label><label>Société de facturation<input name="societe" value="${esc(fo.societe||'')}" placeholder="KMA, KHD, SPS, LSK…"></label></div>
+   <div class="two"><label>Groupe<input name="groupe" value="${esc(fo.groupe||'')}" list="grpList"><datalist id="grpList">${[...new Set(S.forfaits.map(x=>x.groupe).filter(Boolean))].map(g=>`<option value="${esc(g)}">`).join('')}</datalist></label></div>
    <label>Infos permanentes <span class="mut">(rappel affiché chaque mois)</span><input name="info" value="${esc(fo.info||'')}"></label>
    <div class="two"><label>Premier mois<input type="month" name="debut" value="${esc(fo.debut||'')}"></label><label>Dernier mois <span class="mut">(vide = en cours)</span><input type="month" name="fin" value="${esc(fo.fin||'')}"></label></div>
    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="actif" ${fo.actif!==false?'checked':''} style="min-height:auto"> Client actif dans le suivi</label>
    <div class="tools"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-close>Annuler</button>${n?'':'<button type="button" class="btn d" id="delFo">Supprimer</button>'}</div></form>`);
   $('#ffo').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
-    Object.assign(fo,{client:d.client.trim(),designation:d.designation.trim(),code:d.code.trim().toUpperCase(),campagne:d.campagne,ht:d.ht.trim()===''?'':num(d.ht),bdc:d.bdc.trim(),groupe:d.groupe.trim(),societe:d.societe.trim().toUpperCase(),info:d.info.trim(),jour:d.campagne==='1'?31:+d.campagne,debut:d.debut,fin:d.fin,actif:!!d.actif});
+    Object.assign(fo,{client:d.client.trim(),designation:d.designation.trim(),code:d.code.trim().toUpperCase(),campagne:d.campagne,ht:d.ht.trim()===''?'':num(d.ht),bdc:d.bdc.trim(),groupe:d.groupe.trim(),info:d.info.trim(),jour:d.campagne==='1'?31:+d.campagne,debut:d.debut,fin:d.fin,actif:!!d.actif});
     if(n)S.forfaits.push(fo);if(pre&&pre._hors!==undefined){const H=S.fmois['hors:'+FM];if(H){H.lignes.splice(pre._hors,1);S.fmois['hors:'+FM]={...H}}delete fo._hors}
     save();close();render();toast('Enregistré')};
   const del=$('#delFo');if(del)del.onclick=()=>ask('Supprimer ce client du suivi, avec son historique ?',()=>{S.forfaits=S.forfaits.filter(x=>x!==fo);Object.keys(S.fmois).filter(k=>k.startsWith(fo.id+':')).forEach(k=>delete S.fmois[k]);save();render()});
@@ -1380,37 +1373,37 @@ function appliquerListe(r,cocher){const parMois={};r.lignes.forEach(l=>{const m=
    ${r.aCode?'':'<p style="color:var(--coral)">La liste n\'a pas de colonne « Code client » : le rapprochement s\'est fait par le nom, ce qui ne marche pas pour les « HIPPO FACTURATION ».</p>'}<ul>${bilan.join('')}</ul><div class="tools"><button class="btn p" data-close>OK</button></div>`)}
 /* ---- Préremplissage depuis le fichier de suivi (novembre 2026) + codes clients des factures d'août ---- */
 const SEED_CAMP=[
- ['15','HIPPO BELLE EPINE','Hippo Belle Épine','CL00165',1800,'HIPPO','KMA'],['15','HIPPOPOTAMUS BERCY','Hippo Bercy','CL00183',2500,'HIPPO','KMA'],
- ['15','Hippopotamus Bonneuil','Hippo Bonneuil','CL00185',1800,'HIPPO','KMA'],['15','Hippopotamus Claye-Souilly','Hippo Claye-Souilly','CL00194',1800,'HIPPO','KMA'],
- ['15','HIPPO GENNEVILLIERS','Hippo Gennevilliers','CL00168',1800,'HIPPO','KMA'],['15','HIPPO LE CHESNAY','Hippo Le Chesnay','CL00172',1800,'HIPPO','KMA'],
- ['15','HIPPOPOTAMUS LES 4 TEMPS','Hippo Les 4 Temps','CL00203',2100,'HIPPO','KMA'],['15','HIPPO LYON PART DIEU','Hippo Lyon Part-Dieu','CL00174',2000,'HIPPO','KMA'],
- ['15','Hippopotamus Paris Montparnasse','Hippo Montparnasse','CL00223',2200,'HIPPO','KMA'],['15','Hippopotamus Paris Saint Lazare','Hippo Saint-Lazare','CL00226',2000,'HIPPO','KMA'],
- ['15','Hippopotamus Aeroville','Hippo Aéroville','CL00180',1500,'HIPPO','KMA'],['15','HIPPO OPERA','Hippo Opéra','CL00224',2000,'HIPPO','KMA'],
- ['15','HIPPO FACTURATION','Hippo Place de Clichy – vitres','',220,'HIPPO','KMA'],['15','Hippopotamus Torcy','Hippo Torcy','CL00235',1600,'HIPPO','KMA'],
- ['15','HIPPOPOTAMUS PARIS WAGRAM','Hippo Wagram','CL00228',2100,'HIPPO','KMA'],['15','Hippopotamus Paris Les Halles','Hippo Les Halles','CL00221',2000,'HIPPO','KMA'],
- ['15','HIPPO LYON CONFLUENCE','Hippo Lyon Confluence','CL00173',2000,'HIPPO','KMA'],['15','HIPPO FACTURATION','Hippo Place de Clichy – moquette','',280,'HIPPO','KMA'],
- ['15','HIPPO FACTURATION','Hippo Soisy','',450,'HIPPO','KMA'],
+ ['15','HIPPO BELLE EPINE','Hippo Belle Épine','CL00165',1800,'HIPPO',''],['15','HIPPOPOTAMUS BERCY','Hippo Bercy','CL00183',2500,'HIPPO',''],
+ ['15','Hippopotamus Bonneuil','Hippo Bonneuil','CL00185',1800,'HIPPO',''],['15','Hippopotamus Claye-Souilly','Hippo Claye-Souilly','CL00194',1800,'HIPPO',''],
+ ['15','HIPPO GENNEVILLIERS','Hippo Gennevilliers','CL00168',1800,'HIPPO',''],['15','HIPPO LE CHESNAY','Hippo Le Chesnay','CL00172',1800,'HIPPO',''],
+ ['15','HIPPOPOTAMUS LES 4 TEMPS','Hippo Les 4 Temps','CL00203',2100,'HIPPO',''],['15','HIPPO LYON PART DIEU','Hippo Lyon Part-Dieu','CL00174',2000,'HIPPO',''],
+ ['15','Hippopotamus Paris Montparnasse','Hippo Montparnasse','CL00223',2200,'HIPPO',''],['15','Hippopotamus Paris Saint Lazare','Hippo Saint-Lazare','CL00226',2000,'HIPPO',''],
+ ['15','Hippopotamus Aeroville','Hippo Aéroville','CL00180',1500,'HIPPO',''],['15','HIPPO OPERA','Hippo Opéra','CL00224',2000,'HIPPO',''],
+ ['15','HIPPO FACTURATION','Hippo Place de Clichy – vitres','',220,'HIPPO',''],['15','Hippopotamus Torcy','Hippo Torcy','CL00235',1600,'HIPPO',''],
+ ['15','HIPPOPOTAMUS PARIS WAGRAM','Hippo Wagram','CL00228',2100,'HIPPO',''],['15','Hippopotamus Paris Les Halles','Hippo Les Halles','CL00221',2000,'HIPPO',''],
+ ['15','HIPPO LYON CONFLUENCE','Hippo Lyon Confluence','CL00173',2000,'HIPPO',''],['15','HIPPO FACTURATION','Hippo Place de Clichy – moquette','',280,'HIPPO',''],
+ ['15','HIPPO FACTURATION','Hippo Soisy','',450,'HIPPO',''],
  ['15','MEATPACK ROSNY','Meatpack Rosny','CL0075',1800,'MEATPACK'],['15','MEATPACK ROSNY','Meatpack Rosny – vitres','CL0075',500,'MEATPACK'],
  ['15','AB EXPLOITATION CLAYE SOUILLY','AB Claye-Souilly','CL00005',1600,'AB','','5300025386'],['15','AB EXPLOITATION TORCY','AB Torcy','CL00010',1950,'AB','','5300025126'],
  ['15','AB EXPLOITATION ROUEN','AB Rouen','CL00011',2500,'AB','','5300025104'],['15','AB EXPLOITATION LYON','Au Bureau Lyon Part-Dieu','CL0098',1600,'AB','','5300025370'],
  ['15','HANOI PARADIS EXPLOITATION','Paradis du Fruit Lille','CL0109',2250,'PDF'],['15','HANOI PARADIS EXPLOITATION','Paradis du Fruit Lyon','CL0064',450,'PDF'],
  ['15','HANOI PARADIS EXPLOITATION','Paradis du Fruit Lyon – vitres','CL0064',1600,'PDF'],['15','VOLFONI EXPLOITATION','Volfoni Torcy','CL00557',1920,'VOLF','','EED'],
  ['15','Chick Chill Lyon','Chick Chill Lyon','','','BG'],
- ['25','BOFINGER','Bofinger','CL00068',3145,'BERTRAND','SPS','','attention plonge tous les dimanches'],['25','BOFINGER','Bofinger – vitres','CL00068',790,'BERTRAND'],
+ ['25','BOFINGER','Bofinger','CL00068',3145,'BERTRAND','','','attention plonge tous les dimanches'],['25','BOFINGER','Bofinger – vitres','CL00068',790,'BERTRAND'],
  ['25','BOFINGER','Plonge Bofinger','CL00068','','BERTRAND','','',''],['25','PUBLIC HOUSE','Public House','CL00435',4700,'BERTRAND'],
- ['25','LE VAUDEVILLE','Le Vaudeville','CL00290',1850,'BERTRAND'],['25','QUAI OUEST GESTION','Quai Ouest','CL00472',2300,'BERTRAND','LSK','',"Fermé jusqu'à nouvel ordre",false],
- ['25','SNC BIRKA LGE','Birka','CL00518',2500,'BERTRAND','LSK','','passage forfait hiver -400 €'],['25','RESTAURANT LES DEUX STATIONS','Les Deux Stations','CL00358',504,'BERTRAND','SPS'],
- ['25',"SARL 78 rue d'Auteuil","78 rue d'Auteuil",'CL00474',4710,'BERTRAND','LSK'],['25','SIR WINSTON LGE','Sir Winston','CL00517',3000,'BERTRAND','LSK'],
- ['25','RIVES NORD','Rives Nord','',3500,'BERTRAND','LSK'],['25','SAINT OUEN RESTAURATION','Meida','CL00456',4700,'BERTRAND','KHD','','Retirer les prestations liées à la terrasse de la FF et ne plus faire de FI'],
+ ['25','LE VAUDEVILLE','Le Vaudeville','CL00290',1850,'BERTRAND'],['25','QUAI OUEST GESTION','Quai Ouest','CL00472',2300,'BERTRAND','','',"Fermé jusqu'à nouvel ordre",false],
+ ['25','SNC BIRKA LGE','Birka','CL00518',2500,'BERTRAND','','','passage forfait hiver -400 €'],['25','RESTAURANT LES DEUX STATIONS','Les Deux Stations','CL00358',504,'BERTRAND',''],
+ ['25',"SARL 78 rue d'Auteuil","78 rue d'Auteuil",'CL00474',4710,'BERTRAND',''],['25','SIR WINSTON LGE','Sir Winston','CL00517',3000,'BERTRAND',''],
+ ['25','RIVES NORD','Rives Nord','',3500,'BERTRAND',''],['25','SAINT OUEN RESTAURATION','Meida','CL00456',4700,'BERTRAND','','','Retirer les prestations liées à la terrasse de la FF et ne plus faire de FI'],
  ['25','LA COUPOLE','La Coupole','','','BERTRAND','','',''],
- ['1','PLACE SHAKER','Place Shaker','',222,'','SPS'],['1','SARL BE LEMON','Be Lemon','CL00478',351,'','SPS'],['1','NAMAN - RESTAURANT PINOCCHIO','Naman – Pinocchio','CL00392',850,'','SPS'],
- ['1','TAMAYA','Tamaya','CL0086',1000],['1','AU BUREAU LE RAINCY','AB Le Raincy','CL0110',1250],['1','SDC VILLA LIVIA','Villa Livia','CL00515',1250,'','SPS'],
- ['1','HIPPO EVREUX','Hippo Évreux','CL0107',1290,'Evreux'],['1','LA FAVORITE TURBIGO','La Favorite Turbigo','CL00281',1405,'','SPS'],
- ['1','AU BUREAU BONNEUIL','AB Bonneuil','CL00003',1500,'BG','SPS'],['1','TERNI COMPTOIR','Terni Comptoir / AB Massy','CL0077',1500],
- ['1','MADUREST MASSY SAS','Madurest Massy','CL00370',1500,'','KMA'],['1','AB TROYES RESTAURATION','AB Troyes','CL0090',1500],
+ ['1','PLACE SHAKER','Place Shaker','',222,'',''],['1','SARL BE LEMON','Be Lemon','CL00478',351,'',''],['1','NAMAN - RESTAURANT PINOCCHIO','Naman – Pinocchio','CL00392',850,'',''],
+ ['1','TAMAYA','Tamaya','CL0086',1000],['1','AU BUREAU LE RAINCY','AB Le Raincy','CL0110',1250],['1','SDC VILLA LIVIA','Villa Livia','CL00515',1250,'',''],
+ ['1','HIPPO EVREUX','Hippo Évreux','CL0107',1290,'Evreux'],['1','LA FAVORITE TURBIGO','La Favorite Turbigo','CL00281',1405,'',''],
+ ['1','AU BUREAU BONNEUIL','AB Bonneuil','CL00003',1500,'BG',''],['1','TERNI COMPTOIR','Terni Comptoir / AB Massy','CL0077',1500],
+ ['1','MADUREST MASSY SAS','Madurest Massy','CL00370',1500,'',''],['1','AB TROYES RESTAURATION','AB Troyes','CL0090',1500],
  ['1','HFC HARMONY FOOD COMPANY','AB Rosny – HFC Food Harmony','CL0078',1500],
- ['1','SAS UTUROA','AB Évreux','CL00030',1600,'Evreux'],['1','LE SCILICET','Le Scilicet','CL00320',1620,'','SPS','','attendre pointage'],
- ['1','SCARAMOUCHE','Scaramouche','',1665,'','KHD'],['1','CAFE DELMAS','Café Delmas','CL00101',1720.5,'','SPS'],['1','SAS MP JAURES','MP Jaurès','CL00319',1720.5],
+ ['1','SAS UTUROA','AB Évreux','CL00030',1600,'Evreux'],['1','LE SCILICET','Le Scilicet','CL00320',1620,'','','','attendre pointage'],
+ ['1','SCARAMOUCHE','Scaramouche','',1665,'',''],['1','CAFE DELMAS','Café Delmas','CL00101',1720.5,'',''],['1','SAS MP JAURES','MP Jaurès','CL00319',1720.5],
  ['1',"BRENDY'S CAFÉ CRÉTEIL","Brendy's Créteil",'CL0114',2500,'BRENDYS'],['1','GOODWOK','Goodwok – Chik Chill','CL0105',3041.67,'BG'],
  ['1','SAS JETSEPT','Jetsept – Boulogne','CL00499',4000,'BG'],["1","Brendy’s Café O'Parinor","Brendy's O'Parinor",'CL0066',4000,'BRENDYS'],
  ['1',"BRENDY'S BELLE EPINE","Brendy's Belle Épine",'CL0083',4000,'BRENDYS'],['1',"BRENDY'S VELIZY","Brendy's Vélizy",'CL0082',4000,'BRENDYS'],
@@ -1420,8 +1413,8 @@ const SEED_CAMP=[
  ['1','VITRES AB BOULOGNE','Vitres AB Boulogne','','','','','',''],['1','BROILERS BK','Broilers BK','','','','','',''],
  ['1','VITRES GENNEVILLIERS','Vitres Gennevilliers','','','','','','']];
 function preremplir(){let add=0,maj=0;
-  for(const[p,c,d,code,ht,g,soc,bdc,info,actif]of SEED_CAMP){
-    const fo0={client:c,designation:d,code:code||'',ht:ht===''?'':ht,campagne:p,jour:p==='1'?31:+p,groupe:g||'',societe:soc||'',bdc:bdc||'',info:info||'',actif:actif!==false};
+  for(const[p,c,d,code,ht,g,_s,bdc,info,actif]of SEED_CAMP){
+    const fo0={client:c,designation:d,code:code||'',ht:ht===''?'':ht,campagne:p,jour:p==='1'?31:+p,groupe:g||'',bdc:bdc||'',info:info||'',actif:actif!==false};
     let fo=S.forfaits.find(x=>!x._seed&&!x.campagne&&(code&&codeFo(x)===code||key(x.client)===key(c))&&(ht===''||!num(x.ht)||Math.abs(num(x.ht)-ht)<0.01));
     if(fo){Object.assign(fo,fo0,{designation:d});fo._seed=1;maj++}else{S.forfaits.push({id:uid(),debut:'',fin:'',...fo0,_seed:1});add++}}
   let arch=0;S.forfaits.forEach(x=>{if(!x._seed&&!x.campagne&&x.actif!==false){x.actif=false;x.info=(x.info?x.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';arch++}delete x._seed});
@@ -1429,14 +1422,14 @@ function preremplir(){let add=0,maj=0;
   for(const[,c,,code]of SEED_CAMP){if(!code||S.clients.some(x=>x.code===code))continue;const cl=S.clients.find(x=>key(x.nom)===key(c)&&!x.code);if(cl)cl.code=code}
   appliquerNoms();save();render();toast(`${add} client(s) ajouté(s) au suivi, ${maj} forfait(s) existant(s) complété(s)${arch?`, ${arch} ancien(s) forfait(s) archivé(s)`:''}`)}
 function pdfForfaits(){const ALL=lignesSuivi(FM),L=filtreSuivi(ALL),env=L.filter(l=>l.st==='env');
-  printDoc('Suivi des envois – factures de '+moisTxt(FM),[CF.camp&&CAMPS.find(c=>c[0]===CF.camp)[1],CF.st&&'filtre appliqué',CF.g,CF.soc].filter(Boolean).join(' · ')||'Toutes les campagnes',
+  printDoc('Suivi des envois – factures de '+moisTxt(FM),[CF.camp&&CAMPS.find(c=>c[0]===CF.camp)[1],CF.st&&'filtre appliqué',CF.g].filter(Boolean).join(' · ')||'Toutes les campagnes',
    totBox(`${env.length} / ${L.length}`,'factures envoyées')+totBox(String(L.filter(l=>l.st==='retard').length),'manquantes'),
    CAMPS.map(([p,lib])=>{const xs=L.filter(l=>l.camp===p);if(!xs.length)return '';return `<section><h2>${lib} – envoi le ${fr(dateCamp(p,FM))} · ${xs.filter(l=>l.st==='env').length} / ${xs.length}</h2>
     <table><thead><tr><th>État</th><th>Client</th><th>N° client</th><th>BDC</th><th>Facture EBP</th><th>Infos / commentaire</th></tr></thead><tbody>${xs.map(l=>`<tr><td>${l.st==='env'?'✔ envoyée':ST_LIB[l.st][0]}</td><td>${esc(nomFo(l.fo))}</td><td>${esc(l.fo.code||'')}</td><td>${esc(l.fo.bdc||'')}</td><td>${esc(l.n)}</td><td>${esc([l.fo.info,l.x.com].filter(Boolean).join(' — '))}</td></tr>`).join('')}</tbody></table></section>`}).join(''))}
 function xlsSuivi(){const L=filtreSuivi(lignesSuivi(FM)),lib={'15':'15 du mois','25':'25 du mois','1':'1er du mois'};
-  xlsxSimple(['Campagne','Client','Nom EBP','N° client','Groupe','Société','BDC','Facture EBP','État','Envoyée le','Infos','Commentaire'],
-   L.map(l=>[['s',lib[l.camp]],['s',nomFo(l.fo)],['s',l.fo.client],['s',l.fo.code||''],['s',l.grp],['s',l.fo.societe||''],['s',l.fo.bdc||''],['s',l.n],['s',ST_LIB[l.st][0]],['d',l.x.envoyeeLe||''],['s',l.fo.info||''],['s',l.x.com||'']]),
-   [14,30,30,11,12,10,13,15,22,12,34,30],`Suivi des envois ${moisTxt(FM)}.xlsx`)}
+  xlsxSimple(['Campagne','Client','Nom EBP','N° client','Groupe','BDC','Facture EBP','État','Envoyée le','Infos','Commentaire'],
+   L.map(l=>[['s',lib[l.camp]],['s',nomFo(l.fo)],['s',l.fo.client],['s',l.fo.code||''],['s',l.grp],['s',l.fo.bdc||''],['s',l.n],['s',ST_LIB[l.st][0]],['d',l.x.envoyeeLe||''],['s',l.fo.info||''],['s',l.x.com||'']]),
+   [14,30,30,11,12,13,15,22,12,34,30],`Suivi des envois ${moisTxt(FM)}.xlsx`)}
 function suggestions(){return []}
 function creerSuggestions(){}
 /* ---------- Connexion ---------- */
@@ -1463,7 +1456,7 @@ async function entrer(){
   if(mine){S=upgrade(c.S);SYNC=c.SYNC||{};if(c.INTERV){INTERV=c.INTERV;INTERV_AT=c.INTERV_AT}}
   if(ok===null){if(!mine){showLock('login');$('#lockErr').textContent='Pas de connexion internet, et aucune donnée n\'est encore enregistrée sur cet ordinateur.';return}horsLigne()}
   else{try{if(pendingCount())await flush();await load()}catch(e){if(!mine){$('#lockErr').textContent='Chargement impossible : '+e.message;return}horsLigne()}}
-  try{if(appliquerNoms())save()}catch(_){}
+  try{let ch=appliquerNoms();S.forfaits.forEach(fo=>{if('societe' in fo){delete fo.societe;ch=1}});if(ch)save()}catch(_){}
   document.body.classList.remove('locked');lockEl.classList.add('off');render();
 }
 $('#lockF').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lockErr');const em=$('#em')?.value.trim().toLowerCase(),p1=$('#p1')?.value,p2=$('#p2')?.value;
