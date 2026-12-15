@@ -204,6 +204,13 @@ const journal=(action,detail)=>{SB?.from('journal').insert({action,detail}).then
 const CODERE=/code (du )?client|n[°o]\.? ?(de |du )?client|numero (de |du )?client|code tiers|compte client|ref(erence)?\.? client|^client$/;
 const normCode=v=>String(v??'').trim().toUpperCase();
 const cliLab=c=>c.code?c.nom+' ('+c.code+')':c.nom;
+/* Nom affiché d'un client d'après son n° client : saisi dans Clients (params.nomsCode), sinon le site du suivi des envois */
+const GENERIQUE=/facturation|exploitation/i;
+function nomParCode(code){code=normCode(code);if(!code)return '';const m=(S.params.nomsCode||{})[code];if(m)return m;
+  const ds=(S.forfaits||[]).filter(fo=>normCode(fo.code)===code&&fo.designation&&!/^forfait mensuel/i.test(fo.designation)).map(fo=>fo.designation.trim());
+  if(!ds.length)return '';return ds.sort((a,b)=>(/ – /.test(a)-/ – /.test(b))||a.length-b.length)[0]}
+const nomGenerique=c=>{const n=c.nomEBP||c.nom;return GENERIQUE.test(n)||S.clients.filter(x=>x.code&&(x.nomEBP||x.nom)===n).length>1};
+function appliquerNoms(){let n=0;for(const c of S.clients){if(!c.code||!nomGenerique(c))continue;const v=nomParCode(c.code);if(v&&c.nom!==v){if(!c.nomEBP)c.nomEBP=c.nom;c.nom=v;n++}}if(n)HC=null;return n}
 const client=id=>S.clients.find(c=>c.id===id)||{nom:'?',groupe:'Autres',email:''};
 const groupes=()=>[...new Set([...Object.keys(S.params.regles),...S.clients.map(c=>c.groupe)])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
 const regle=g=>S.params.regles[g]||S.params.regles['Autres']||{jours:30,fdm:false,jour:0};
@@ -401,9 +408,9 @@ V.clients=()=>`<div class="card" style="display:flex;flex-wrap:wrap;gap:10px;ali
  <table class="stack"><thead><tr><th>Le nom contient</th><th>Groupe</th><th></th></tr></thead><tbody>${(S.params.alias||[]).map((a,i)=>`<tr><td>${esc(a.m)}</td><td>${esc(a.g)}</td><td><button class="btn s d" data-delal="${i}">Retirer</button></td></tr>`).join('')}</tbody></table>
  <div class="tools" style="margin-top:12px"><input id="alM" placeholder="Ex. chik chill creteil"><select id="alG">${groupes().map(g=>`<option>${esc(g)}</option>`).join('')}</select><button class="btn" id="addAl">Ajouter</button><button class="btn" id="applyAl">Appliquer aux clients sans groupe</button></div>
  <h2 style="margin-top:32px">Clients</h2>
- <div class="tools"><button class="btn p" id="addC">Nouveau client</button><span class="mut">Les clients sont créés à l'import EBP. Renseignez l'e-mail de comptabilité pour les relances.</span></div>
+ <div class="tools"><button class="btn p" id="addC">Nouveau client</button><button class="btn" id="renC">Renommer d'après le n° client</button><span class="mut">Les clients sont créés à l'import EBP. Renseignez l'e-mail de comptabilité pour les relances.</span></div>
  ${S.clients.length?`<table class="stack"><thead><tr><th>Client</th><th>N° client</th><th>Groupe</th><th>Habitude de paiement</th><th>E-mail compta</th><th class="n">Restant dû</th><th></th></tr></thead><tbody>
- ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b></td><td>${esc(c.code||'')}</td><td>${esc(c.groupe)}</td><td>${(hc=>hc?esc(habitTxt(hc))+`<br><span class="mut" style="font-size:13px">${esc(hc.src)}</span>`:'<span class="mut">règle du groupe</span>')(habitClient(key(c.nom)))}<br><span class="mut" style="font-size:13px">${(t=>'tolérance ± '+t.j+' j ('+esc(t.src)+')')(tolCli(key(c.nom)))}</span></td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
+ ${[...S.clients].sort((a,b)=>a.nom.localeCompare(b.nom)).map(c=>`<tr><td><b>${esc(c.nom)}</b>${c.nomEBP&&c.nomEBP!==c.nom?`<br><span class="mut" style="font-size:13px">dans EBP : ${esc(c.nomEBP)}</span>`:''}</td><td>${esc(c.code||'')}</td><td>${esc(c.groupe)}</td><td>${(hc=>hc?esc(habitTxt(hc))+`<br><span class="mut" style="font-size:13px">${esc(hc.src)}</span>`:'<span class="mut">règle du groupe</span>')(habitClient(key(c.nom)))}<br><span class="mut" style="font-size:13px">${(t=>'tolérance ± '+t.j+' j ('+esc(t.src)+')')(tolCli(key(c.nom)))}</span></td><td>${esc(c.email)}</td><td class="n">${eur(somme(ouvertes().filter(f=>f.clientId===c.id)))}</td><td><button class="btn s" data-editc="${c.id}">Modifier</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun client pour l\'instant.</div>'}`;
 let imp=null;
 V.import=()=>`<div class="card" style="border-color:var(--g)"><h2>Importer les règlements reçus</h2>
  <p>Dans EBP, ouvrez la liste des <b>règlements clients</b>, sélectionnez les lignes (Ctrl + A), copiez (Ctrl + C) et collez ici. Vous pouvez aussi choisir un fichier Excel ou CSV de cette liste. Chaque règlement est rattaché aux factures citées dans « Libellé/Référence » ; la date de règlement réelle est enregistrée et les prévisions des mois suivants sont recalculées. Les lignes déjà importées sont reconnues et ignorées.</p>
@@ -461,12 +468,12 @@ function formPay(f){
 function formClient(c){
   const n=!c;c=c||{id:uid(),nom:'',groupe:'Autres',email:''};
   open(`<h3>${n?'Nouveau client':esc(c.nom)}</h3><form class="form" id="fc">
-   <div class="two"><label>Nom (comme dans EBP)<input name="nom" required value="${esc(c.nom)}"></label><label>N° client EBP<input name="code" value="${esc(c.code||'')}" placeholder="ex. CL00012"></label></div>
+   <div class="two"><label>Nom ${c.nomEBP?'affiché <span class="mut">(EBP : '+esc(c.nomEBP)+')</span>':'(comme dans EBP)'}<input name="nom" required value="${esc(c.nom)}"></label><label>N° client EBP<input name="code" value="${esc(c.code||'')}" placeholder="ex. CL00012"></label></div>
    <div class="two"><label>Groupe<select name="groupe">${groupes().map(g=>`<option ${g===c.groupe?'selected':''}>${esc(g)}</option>`).join('')}</select></label><label>E-mail comptabilité<input type="email" name="email" value="${esc(c.email)}"></label></div>
    <div class="two"><label>Paie le jour <span class="mut">(vide = appris automatiquement ; 31 = fin de mois)</span><input name="hd" inputmode="numeric" value="${esc((S.params.habitudes||{})[key(c.nom)]?.appris==='saisi'?S.params.habitudes[key(c.nom)].d:'')}" placeholder="${esc(habitClient(key(c.nom))?'auto : '+habitTxt(habitClient(key(c.nom))):'')}"></label><label>du mois<select name="hk">${[[0,'de la facture'],[1,'suivant'],[2,'2e mois suivant']].map(([v,l])=>`<option value="${v}" ${num((S.params.habitudes||{})[key(c.nom)]?.k??1)===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
    <label>Tolérance de retard (jours) <span class="mut">(vide = calculée automatiquement)</span><input name="tol" inputmode="numeric" value="${esc((S.params.tolCli||{})[key(c.nom)]??'')}" placeholder="${esc((hb=>'auto : '+(hb?.tol!=null?hb.tol+' j (calculée sur '+hb.nTol+' règlements)':TOLDEF()+' j (par défaut)'))(habitClient(key(c.nom))))}"></label>
    <div class="tools"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-close>Annuler</button></div></form>`);
-  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const ancien=key(c.nom);S.params.tolCli={...(S.params.tolCli||{})};delete S.params.tolCli[ancien];if(String(d.tol??'').trim()!=='')S.params.tolCli[key(d.nom.trim())]=Math.max(0,Math.min(60,Math.round(num(d.tol))));Object.assign(c,{nom:d.nom.trim(),code:normCode(d.code),groupe:d.groupe,email:d.email.trim()});S.params.habitudes=S.params.habitudes||{};if(S.params.habitudes[ancien]?.appris==='saisi'||ancien!==key(c.nom))delete S.params.habitudes[ancien];if(String(d.hd).trim())S.params.habitudes[key(c.nom)]={k:num(d.hk),d:Math.min(31,Math.max(1,num(d.hd))),appris:'saisi'};
+  $('#fc').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const ancien=key(c.nom);S.params.tolCli={...(S.params.tolCli||{})};delete S.params.tolCli[ancien];if(String(d.tol??'').trim()!=='')S.params.tolCli[key(d.nom.trim())]=Math.max(0,Math.min(60,Math.round(num(d.tol))));if(c.code&&c.nom&&d.nom.trim()!==c.nom&&!c.nomEBP)c.nomEBP=c.nom;Object.assign(c,{nom:d.nom.trim(),code:normCode(d.code),groupe:d.groupe,email:d.email.trim()});if(c.code&&c.nomEBP&&c.nom!==c.nomEBP)S.params.nomsCode={...(S.params.nomsCode||{}),[c.code]:c.nom};S.params.habitudes=S.params.habitudes||{};if(S.params.habitudes[ancien]?.appris==='saisi'||ancien!==key(c.nom))delete S.params.habitudes[ancien];if(String(d.hd).trim())S.params.habitudes[key(c.nom)]={k:num(d.hk),d:Math.min(31,Math.max(1,num(d.hd))),appris:'saisi'};
     if(n)S.clients.push(c);save();close();render();toast('Client enregistré')};
 }
 function mail(cid){
@@ -543,7 +550,7 @@ function doImport(){
     const numero=String(g(r,'num')||'').trim(),cn=String(g(r,'client')||'').trim(),solde=num(g(r,'solde')!==''?g(r,'solde'):g(r,'ttc'));
     if(/total/i.test(String(g(r,'prev')))||/total/i.test(numero)||!cn||!solde){skip++;continue}
     const grp=String(g(r,'groupe')||'').trim()||groupeAlias(cn);
-    let cc=normCode(g(r,'code'));if(!cc&&/^[A-Z]{1,4}\d{2,}$/i.test(cn)&&S.clients.some(x=>x.code===normCode(cn)))cc=normCode(cn);let c=(cc&&S.clients.find(x=>x.code===cc))||S.clients.find(x=>norm(x.nom)===norm(cn)&&(!cc||!x.code));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:'',code:cc};S.clients.push(c)}else{if(grp)c.groupe=grp;if(cc&&!c.code)c.code=cc}
+    let cc=normCode(g(r,'code'));if(!cc&&/^[A-Z]{1,4}\d{2,}$/i.test(cn)&&S.clients.some(x=>x.code===normCode(cn)))cc=normCode(cn);let c=(cc&&S.clients.find(x=>x.code===cc))||S.clients.find(x=>(norm(x.nom)===norm(cn)||norm(x.nomEBP||'')===norm(cn))&&(!cc||!x.code));if(!c){c={id:uid(),nom:cn,groupe:grp||'Autres',email:'',code:cc};S.clients.push(c)}else{if(grp)c.groupe=grp;if(cc&&!c.code)c.code=cc}
     if(grp&&!S.params.regles[grp])S.params.regles[grp]={...regle('Autres')};
     const prev=pDate(g(r,'prev')),obs=String(g(r,'obs')||'').trim();
     if(!numero){const date=pDate(g(r,'date'))||prev||TODAY;S.factures.push({id:uid(),num:'Promesse',promesse:true,clientId:c.id,date,ttc:solde,paiements:[],relances:[],prevu:prev,suivi:'',obs:obs||'Promesse de paiement (ligne sans n° de facture)'});prom++;continue}
@@ -560,8 +567,8 @@ function doImport(){
   for(const[k0,{dt,prev}]of Object.entries(appr)){const a=D(dt),b=D(prev),k=(b.getFullYear()*12+b.getMonth())-(a.getFullYear()*12+a.getMonth());
     if(k>=0&&k<=2){const dd=b.getDate()>=28&&b.getDate()===new Date(b.getFullYear(),b.getMonth()+1,0).getDate()?31:b.getDate();S.params.habitudes[k0]={k,d:dd,appris:TODAY};nh++}}
   if(complet)for(const f of factures())if(!seen.has(f.num)&&reste(f)>0.005){f.paiements.push({date:TODAY,montant:reste(f),mode:'Soldée (absente du fichier EBP)'});soldees++}
-  S.params.dernierImport=TODAY;save();journal('import EBP',{add,upd,prom,soldees});imp=null;location.hash='#tableau';render();
-  toast(`${add} ajoutée(s), ${upd} mise(s) à jour, ${prom} promesse(s)${soldees?`, ${soldees} soldée(s)`:''}${nh?`, ${nh} habitude(s) de paiement apprise(s)`:''}`);
+  const nren=appliquerNoms();S.params.dernierImport=TODAY;save();journal('import EBP',{add,upd,prom,soldees});imp=null;location.hash='#tableau';render();
+  toast(`${add} ajoutée(s), ${upd} mise(s) à jour, ${prom} promesse(s)${soldees?`, ${soldees} soldée(s)`:''}${nh?`, ${nh} habitude(s) de paiement apprise(s)`:''}${nren?`, ${nren} client(s) renommé(s) d'après leur n° client`:''}`);
 }
 
 function exporter(){const q=norm(filt.q);
@@ -768,7 +775,7 @@ function analyseRegl(rows){rows=rows.filter(r=>r.some(x=>String(x).trim()));
    ${douteux.length?`<details><summary class="mut">${douteux.length} référence(s) interprétée(s) (préfixe manquant, série abrégée ou faute de frappe) : à vérifier</summary><table><tbody>${douteux.map(x=>`<tr><td>${fr(x.date)}</td><td>${esc(x.client)}</td><td class="mut">${esc(x.lib)}</td><td>→ ${esc(x.refs.map(y=>y.num||'?').join(', '))}</td></tr>`).join('')}</tbody></table></details>`:''}
    <div class="tools" style="margin-top:12px"><button class="btn p" id="rImp" ${N.length?'':'disabled'}>Importer ${N.length} règlement(s)</button></div></div>`}
 function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,auto=0;const touch=new Set(),nonR=[];
-  for(const x of N){const ck=key(x.client),memeCli=f=>{const c=client(f.clientId);return x.code&&c.code?c.code===x.code:key(c.nom)===ck};let nums=x.refs.map(y=>y.num).filter(Boolean);
+  for(const x of N){const ck=key(x.client),memeCli=f=>{const c=client(f.clientId);return x.code&&c.code?c.code===x.code:key(c.nom)===ck||key(c.nomEBP||'')===ck};let nums=x.refs.map(y=>y.num).filter(Boolean);
     if(!nums.length){const f=ouvertes().find(f=>memeCli(f)&&Math.abs(reste(f)-x.montant)<0.02);if(f){nums=[f.num];auto++}else nonR.push(x)}
     let resteAff=x.montant;const aff=[];
     for(const n of nums){const fs=factures().filter(f=>f.num===n);const f=fs.find(memeCli)||fs[0];if(!f)continue;
@@ -1062,7 +1069,7 @@ window.addEventListener('hashchange',()=>{if(USER)render()});
 $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.pay)formPay(S.factures.find(f=>f.id===d.pay));else if(d.edit)formFacture(S.factures.find(f=>f.id===d.edit));
   else if(d.editc)formClient(S.clients.find(c=>c.id===d.editc));else if(d.mail)mail(d.mail);
-  else if(t.id==='addF')formFacture();else if(t.id==='addC')formClient();
+  else if(t.id==='addF')formFacture();else if(t.id==='addC')formClient();else if(t.id==='renC'){const n=appliquerNoms();if(n)save();render();toast(n?n+' client(s) renommé(s) d\'après leur n° client':'Aucun client à renommer : il faut un n° client et un nom de site dans le suivi des envois (ou saisi dans la fiche)')}
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(t.id==='colleEBP')pointerEBP();else if(t.id==='seedFo')ask('Ajouter au suivi les clients de votre fichier (15, 25 et 1er du mois) avec leur n° client EBP ? Les forfaits déjà créés seront complétés, pas dupliqués.',preremplir);else if(t.id==='xlsFo')xlsSuivi();else if(t.id==='archFo'){let n=0;S.forfaits.forEach(fo=>{if(!fo.campagne&&fo.actif!==false){fo.actif=false;fo.info=(fo.info?fo.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';n++}});save();render();toast(n+' ancien(s) forfait(s) archivé(s)')}else if(t.id==='cfReset'){CF={q:'',camp:'',st:'',g:'',soc:''};render()}else if(d.horsdel!==undefined){const H=S.fmois['hors:'+FM];H.lignes.splice(+d.horsdel,1);S.fmois['hors:'+FM]={...H};save();render()}else if(d.horsadd!==undefined){const h=S.fmois['hors:'+FM].lignes[+d.horsadd],dd=+String(h.date||'').slice(8,10);formForfait(null,{client:h.nom,designation:'',code:h.code,ht:num(h.ht),campagne:dd>=27||dd<=3?'1':dd>=20?'25':'15',_hors:+d.horsadd})}else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
@@ -1420,7 +1427,7 @@ function preremplir(){let add=0,maj=0;
   let arch=0;S.forfaits.forEach(x=>{if(!x._seed&&!x.campagne&&x.actif!==false){x.actif=false;x.info=(x.info?x.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';arch++}delete x._seed});
   /* clients existants : on note leur n° client */
   for(const[,c,,code]of SEED_CAMP){if(!code||S.clients.some(x=>x.code===code))continue;const cl=S.clients.find(x=>key(x.nom)===key(c)&&!x.code);if(cl)cl.code=code}
-  save();render();toast(`${add} client(s) ajouté(s) au suivi, ${maj} forfait(s) existant(s) complété(s)${arch?`, ${arch} ancien(s) forfait(s) archivé(s)`:''}`)}
+  appliquerNoms();save();render();toast(`${add} client(s) ajouté(s) au suivi, ${maj} forfait(s) existant(s) complété(s)${arch?`, ${arch} ancien(s) forfait(s) archivé(s)`:''}`)}
 function pdfForfaits(){const ALL=lignesSuivi(FM),L=filtreSuivi(ALL),env=L.filter(l=>l.st==='env');
   printDoc('Suivi des envois – factures de '+moisTxt(FM),[CF.camp&&CAMPS.find(c=>c[0]===CF.camp)[1],CF.st&&'filtre appliqué',CF.g,CF.soc].filter(Boolean).join(' · ')||'Toutes les campagnes',
    totBox(`${env.length} / ${L.length}`,'factures envoyées')+totBox(String(L.filter(l=>l.st==='retard').length),'manquantes'),
@@ -1456,6 +1463,7 @@ async function entrer(){
   if(mine){S=upgrade(c.S);SYNC=c.SYNC||{};if(c.INTERV){INTERV=c.INTERV;INTERV_AT=c.INTERV_AT}}
   if(ok===null){if(!mine){showLock('login');$('#lockErr').textContent='Pas de connexion internet, et aucune donnée n\'est encore enregistrée sur cet ordinateur.';return}horsLigne()}
   else{try{if(pendingCount())await flush();await load()}catch(e){if(!mine){$('#lockErr').textContent='Chargement impossible : '+e.message;return}horsLigne()}}
+  try{if(appliquerNoms())save()}catch(_){}
   document.body.classList.remove('locked');lockEl.classList.add('off');render();
 }
 $('#lockF').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lockErr');const em=$('#em')?.value.trim().toLowerCase(),p1=$('#p1')?.value,p2=$('#p2')?.value;
