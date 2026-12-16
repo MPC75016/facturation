@@ -796,13 +796,14 @@ const CATYPES=[['FF','Forfaits'],['FI','Interventions'],['FP','Privat']];
 const estAvoir=n=>/^A/.test(String(n));
 const isAv=l=>estAvoir(l.n)||!!l.av;
 const caHT=l=>{if(!isAv(l))return num(l.ht);const a=Math.abs(num(l.ht)),m=avMatch(l),h=m?num(m.ht):0;
-  if(h>0&&Math.abs(a/1.2-h)<=Math.max(0.05,h*0.005))return -r2(a/1.2);if(h>0&&Math.abs(a-h)<=Math.max(0.05,h*0.005))return -r2(a);return -r2(S.params.caAvHT===false?a/1.2:a)};
+  if(h>0&&Math.abs(a/1.2-h)<=Math.max(0.05,h*0.005))return -r2(a/1.2);if(h>0&&Math.abs(a-h)<=Math.max(0.05,h*0.005))return -r2(a);return -r2(l.ttc||S.params.caAvHT===false?a/1.2:a)};
 const sufN=n=>String(n).replace(/^[A-Z]+/,'');
 const nomN=c=>String(c||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,'');
 function caIdx(){const sig=Object.entries(S.cam).map(([k,v])=>k+':'+(v.lignes||[]).length).join()+'';if(caIdx.s!==sig){
   const m=new Map(),av=[],lien=new Map(),inv=new Map();for(const c of Object.values(S.cam))for(const l of c.lignes||[]){if(isAv(l))av.push(l);else{const k=sufN(l.n);(m.get(k)||m.set(k,[]).get(k)).push(l)}}
-  for(const a of av){const cs=m.get(sufN(a.n))||[],h0=Math.abs(num(a.ht)),okM=f=>[h0,h0/1.2].some(h=>Math.abs(num(f.ht)-h)<=Math.max(1,h*0.01));let x=null;
-    if(cs.length===1)x=cs[0];else if(cs.length>1){const nc=cs.filter(f=>nomN(f.c)===nomN(a.c));x=nc.length===1?nc[0]:(nc.length?nc:cs).find(okM)||null}
+  for(const a of av){const cs0=m.get(sufN(a.n))||[],h0=Math.abs(num(a.ht)),okM=f=>[h0,h0/1.2,h0*1.2].some(h=>Math.abs(num(f.ht)-h)<=Math.max(1,h*0.01));let x=null;
+    const meme=f=>a.cc&&f.cc?a.cc===f.cc:nomN(f.c)===nomN(a.c);let cs=cs0.filter(meme);if(!cs.length)cs=cs0.filter(f=>!(a.cc&&f.cc)&&okM(f));
+    x=cs.length===1?cs[0]:cs.find(okM)||null;
     if(x){lien.set(a.n,x);inv.set(x.n,a)}}
   caIdx.lien=lien;caIdx.inv=inv;caIdx.s=sig}return caIdx}
 const avMatch=l=>isAv(l)?caIdx().lien.get(l.n)||null:null;
@@ -934,8 +935,8 @@ let SGAPP={};
 function caParse(rows){SGAPP={};const N=x=>String(x??'').trim(),hd=x=>N(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');let H=null;const L=new Map();
   for(const r of rows){
     const hi=r.findIndex(x=>/^n[°o]?\s*(de\s*)?(document|piece|facture)|^numero/.test(hd(x)));
-    if(hi>=0&&!CANUM.test(N(r[hi]))){const f=re=>{for(let j=hi+1;j<=hi+8&&j<r.length;j++)if(re.test(hd(r[j])))return j;return null};const d=f(/^date/),c=f(/nom (du )?client|raison/)??f(/client|tiers/),h=f(/net ht|total.*ht|^ht$|montant ht/),g=f(/sous.?groupe/);let cc=null;for(let j=Math.max(0,hi-8);j<=hi+8&&j<r.length;j++)if(j!==hi&&j!==c&&CODERE.test(hd(r[j]))&&!/nom/.test(hd(r[j]))){cc=j;break}if(h!=null)H={n:hi,d,c,h,g,cc}}
-    if(H&&r[H.n]!==undefined&&CANUM.test(N(r[H.n]))){const n=N(r[H.n]),ht=num(r[H.h]),cl=N(H.c!=null?r[H.c]:''),ccv=H.cc!=null?normCode(r[H.cc]):'';L.set(n,{n,d:pDate(H.d!=null?r[H.d]:''),c:cl,ht:r2(ht),...(ccv?{cc:ccv}:{})});if(H.g!=null&&cl){const g=N(r[H.g]);if(g&&!/^total/i.test(g))SGAPP[cl.toUpperCase()]=SGLIST.find(x=>x.toLowerCase()===g.toLowerCase())||g}
+    if(hi>=0&&!CANUM.test(N(r[hi]))){const f=re=>{for(let j=hi+1;j<=hi+8&&j<r.length;j++)if(re.test(hd(r[j])))return j;return null};const d=f(/^date/),c=f(/nom (du )?client|raison/)??f(/client|tiers/),hH=f(/net ht|total.*ht|^ht$|montant ht/),hT=hH==null?f(/net a payer|ttc/):null,h=hH??hT,g=f(/sous.?groupe/);let cc=null;for(let j=Math.max(0,hi-8);j<=hi+8&&j<r.length;j++)if(j!==hi&&j!==c&&CODERE.test(hd(r[j]))&&!/nom/.test(hd(r[j]))){cc=j;break}if(h!=null)H={n:hi,d,c,h,g,cc,ttc:hT!=null}}
+    if(H&&r[H.n]!==undefined&&CANUM.test(N(r[H.n]))){const n=N(r[H.n]),ht=num(r[H.h]),cl=N(H.c!=null?r[H.c]:''),ccv=H.cc!=null?normCode(r[H.cc]):'';L.set(n,{n,d:pDate(H.d!=null?r[H.d]:''),c:cl,ht:r2(H.ttc&&!estAvoir(n)?ht/1.2:ht),...(H.ttc&&estAvoir(n)?{ttc:true}:{}),...(ccv?{cc:ccv}:{})});if(H.g!=null&&cl){const g=N(r[H.g]);if(g&&!/^total/i.test(g))SGAPP[cl.toUpperCase()]=SGLIST.find(x=>x.toLowerCase()===g.toLowerCase())||g}
       for(let c=0;c<r.length;c++)if(c!==H.n&&CANUM.test(N(r[c]))&&r[c+3]!==''&&!isNaN(num(r[c+3])))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))});continue}
     for(let c=0;c<r.length;c++)if(CANUM.test(N(r[c]))&&r[c+3]!==''&&r[c+3]!=null&&/^-?[\d\s.,]+$/.test(String(r[c+3]).replace(/[€ ]/g,'').trim()))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))})}
   return [...L.values()]}
@@ -1076,7 +1077,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
   else if(d.jour){filt={...FILT0,st:''};if(d.jour==='retard'){filt.st='En retard'}else{filt.pd1=filt.pd2=d.jour;filt.st='ouvertes'}FOPEN=false;location.hash='#factures'}else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='caXls')caXls();else if(t.id==='caAvMode'){S.params.caAvHT=!S.params.caAvHT;save();render();toast('Avoirs lus en '+(S.params.caAvHT?'HT':'TTC'))}else if(d.camk){CAM=d.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}else if(d.camdel)ask('Retirer l\'import EBP de '+nomMois(d.camdel)+' '+d.camdel.slice(0,4)+' ? Le mois repassera en calcul provisoire.',()=>{delete S.cam[d.camdel];save();render()});
-  else if(t.id==='caPaste'||t.id==='caPasteAv'){const av=t.id==='caPasteAv';open(`<h3>Coller la liste des ${av?'avoirs':'factures'}</h3><p class="mut">Dans EBP ou Excel, sélectionnez les lignes avec les colonnes N° document, Date, Nom du client, Total Net HT (avec la ligne de titres), copiez puis collez ici.</p><textarea id="caTxt"></textarea>
+  else if(t.id==='caPaste'||t.id==='caPasteAv'){const av=t.id==='caPasteAv';open(`<h3>Coller la liste des ${av?'avoirs':'factures'}</h3><p class="mut">Dans EBP ou Excel, sélectionnez les lignes avec les colonnes N° document, Date, Nom du client et Total Net HT ou Net à payer (avec la ligne de titres), copiez puis collez ici.</p><textarea id="caTxt"></textarea>
    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="caAvChk" ${av?'checked':''} style="min-height:auto"> Ce sont des avoirs</label>
    <div class="tools" style="margin-top:12px"><button class="btn p" id="caGo">Importer</button><button class="btn" data-close>Annuler</button></div>`);$('#caGo').onclick=()=>{const v=$('#caTxt').value,a=$('#caAvChk').checked;if(!v.trim()){toast('Collez la liste');return}close();caImport(parseCSV(v),a)}}
   else if(t.id==='relAll'){ouvertes().filter(f=>!bloque(f)&&enRetard(f)).forEach(f=>RSEL.add(f.id));render()}else if(t.id==='relNone'){RSEL.clear();render()}
