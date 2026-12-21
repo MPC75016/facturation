@@ -106,6 +106,8 @@ tr.click{cursor:pointer}tr.click:hover,tr.on{background:var(--panel)}
 .lbox{background:var(--bg);border-radius:16px;padding:28px;width:min(420px,100%);display:grid;gap:12px}
 .lbox h1{font-size:32px}.lbox input{width:100%}.lbox p{margin:0}#lockErr{color:var(--coral);font-weight:600;min-height:1.2em}
 #print{display:none}
+@page glivre{size:A4;margin:0}
+@media print{#print section.gl{page:glivre}#print table.glp{width:100%;border-collapse:collapse}#print table.glp>thead>tr>td,#print table.glp>tfoot>tr>td{border:0;padding:0}#print table.glp>tbody>tr>td.glc{border:0;padding:0 12mm;vertical-align:top}#print table.glp>thead div{height:14mm}#print table.glp>tfoot div{height:12mm}}
 @media print{@page{size:A4;margin:14mm 12mm}body{background:#fff!important;color:#000!important;font-size:11pt}header,nav,main,#dlg,.toast,#lock{display:none!important}#print{display:block!important}
  #print h1{font-size:20pt;margin:0 0 2mm;color:#00463c}#print .meta{font-size:10pt;color:#444;margin-bottom:5mm}#print .tot{display:flex;gap:10mm;margin:0 0 6mm;font-size:11pt}#print .tot b{font-size:14pt;display:block;color:#00463c}
  #print h2{font-size:12.5pt;margin:6mm 0 2mm;color:#00463c;break-after:avoid}#print table{width:100%;border-collapse:collapse;font-size:9.5pt}#print th{border-bottom:1.5pt solid #00463c;text-align:left;padding:1.5mm;color:#000}
@@ -1122,7 +1124,7 @@ function glPeriode(k){const y=+TODAY.slice(0,4),d=D(TODAY);
   else if(k==='12'){const a=new Date(d);a.setFullYear(a.getFullYear()-1);a.setDate(a.getDate()+1);GL.du=iso(a);GL.au=TODAY}
   else if(k==='mois'){const a=new Date(d.getFullYear(),d.getMonth()-1,1),b=new Date(d.getFullYear(),d.getMonth(),0);GL.du=iso(a);GL.au=iso(b)}}
 function glPrint(cks){const{M,noms}=glMouv(),list=(cks||[...GL.cl]).filter(ck=>noms.has(ck));if(!list.length)return;
-  $('#print').innerHTML=list.map((ck,i)=>{const c=glCompte(M,ck);return `<section style="${i?'break-before:page':''}">
+  $('#print').innerHTML=list.map((ck,i)=>{const c=glCompte(M,ck);return `<section class="gl" style="${i?'break-before:page':''}"><table class="glp"><thead><tr><td><div></div></td></tr></thead><tfoot><tr><td><div></div></td></tr></tfoot><tbody><tr><td class="glc">
    <div style="display:flex;align-items:center;gap:4mm;margin-bottom:3mm"><img src="https://mpc75016.github.io/visite/logo-mady.png" alt="" style="height:16mm" onerror="this.remove()"><div><div style="font-weight:700;font-size:13pt;color:#00463c">MADY PROCLEAN</div><div style="font-size:9pt;color:#444">36 rue Scheffer – Paris · ${esc(FROM)}</div></div></div>
    <h1>Grand livre client</h1>
    <div class="meta"><b>${esc(glNom(noms,ck))}</b> · période du ${fr(GL.du)} au ${fr(GL.au)} · édité le ${fr(TODAY)}</div>
@@ -1131,7 +1133,7 @@ function glPrint(cks){const{M,noms}=glMouv(),list=(cks||[...GL.cl]).filter(ck=>n
    ${c.lignes.map(m=>`<tr><td>${fr(m.date)}</td><td>${esc(m.pc)}</td><td>${esc(m.lib)}</td><td class="n">${m.deb?eur(m.deb):''}</td><td class="n">${m.cred?eur(m.cred):''}</td><td class="n">${eur(m.sol)}</td></tr>`).join('')||'<tr><td colspan="6">Aucun mouvement sur la période.</td></tr>'}
    <tr class="st"><td colspan="3">Total de la période</td><td class="n">${eur(c.deb)}</td><td class="n">${eur(c.cred)}</td><td class="n">${eur(c.sol)}</td></tr></tbody></table>
    <div class="tot" style="margin-top:5mm"><div><b>${esc(glSolTxt(c.sol))}</b>solde au ${fr(GL.au)}</div></div>
-   <p class="foot">Débit : factures TTC · Crédit : avoirs et règlements reçus. Pour toute question : ${esc(FROM)}</p></section>`}).join('');
+   <p class="foot">Débit : factures TTC · Crédit : avoirs et règlements reçus. Pour toute question : ${esc(FROM)}</p></td></tr></tbody></table></section>`}).join('');
   setTimeout(()=>{try{window.print()}catch(_){toast('Impression impossible dans ce navigateur')}},150)}
 function glXls(){const{M,noms}=glMouv(),rows=[];
   for(const ck of GL.cl){if(!noms.has(ck))continue;const c=glCompte(M,ck),n=glNom(noms,ck);
