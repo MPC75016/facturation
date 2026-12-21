@@ -129,7 +129,7 @@ tr.click{cursor:pointer}tr.click:hover,tr.on{background:var(--panel)}
   </div>
 </header>
 <nav id="nav">
-  <a href="#tableau">Tableau de bord</a><a href="#factures">Factures</a><a href="#reglements">Règlements</a><a href="#relances">Relances</a><a href="#ca">Chiffre d'affaires</a><a href="#afacturer">Interventions</a><a href="#forfaits">Suivi des envois</a><a href="#clients">Clients</a><a href="#import">Import EBP</a><a href="#reglages">Réglages</a>
+  <a href="#tableau">Tableau de bord</a><a href="#factures">Factures</a><a href="#reglements">Règlements</a><a href="#relances">Relances</a><a href="#ca">Chiffre d'affaires</a><a href="#afacturer">Interventions</a><a href="#forfaits">Suivi des envois</a><a href="#grandlivre">Grands livres</a><a href="#clients">Clients</a><a href="#import">Import EBP</a><a href="#reglages">Réglages</a>
 </nav>
 <main class="band" id="main"></main>
 <div id="lock"><form id="lockF" class="lbox"><h1>Encaissements</h1><p id="lockMsg"></p><div id="lockFields"></div><p id="lockErr" role="alert"></p><button class="btn p" id="lockBtn"></button><div id="lockLinks" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"></div></form></div>
@@ -1051,6 +1051,82 @@ $('#main').addEventListener('click',e=>{if(location.hash!=='#reglements')return;
 $('#main').addEventListener('input',e=>{if(e.target.id!=='rgq')return;RG.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#rgq');q.focus();q.setSelectionRange(p,p)});
 $('#main').addEventListener('change',e=>{const t=e.target;if(t.id==='rgDu'){RG.du=t.value;render()}else if(t.id==='rgAu'){RG.au=t.value;render()}else if(t.id==='rgMode'){RG.mode=t.value;render()}else if(t.id==='rgAff'){RG.aff=t.value;render()}});
 /* ---------- Routage et évènements ---------- */
+/* ---------- Grands livres clients ---------- */
+const GL={cl:new Set(),du:TODAY.slice(0,4)+'-01-01',au:TODAY,ant:true};
+function glCk(nom,code,cm){code=normCode(code)||normCode(cm.get(nomN(nom))||'');return code?'#'+code:nomN(nom)}
+function glMouv(){const cm=caCodeMap(),M=[],noms=new Map(),vu=new Set();
+  const nomDe=(ck,nom,code)=>{const g=nomGenerique({nom}),cur=noms.get(ck);if(!cur||(cur.g&&!g))noms.set(ck,{n:String((code&&g&&nomParCode(code))||nom||'?').trim(),g:g&&!(code&&nomParCode(code)),code:normCode(code)})};
+  for(const[k,c]of Object.entries(S.cam))for(const l of c.lignes||[]){const av=isAv(l),src=av?(avMatch(l)||l):l,code=src.cc||l.cc||cm.get(nomN(src.c))||'',ck=glCk(src.c,code,cm);nomDe(ck,src.c,code);vu.add(l.n);
+    const d=l.d||(caMoisDe(l)+'-01');
+    if(av)M.push({ck,date:d,pc:l.n,lib:'Avoir'+(avMatch(l)?' sur facture '+avMatch(l).n:''),deb:0,cred:r2(Math.abs(caHT(l))*1.2)});
+    else{const f=FBYNUM().get(l.n),t=f&&num(f.ttc)>0?num(f.ttc):r2(num(l.ht)*1.2);M.push({ck,date:d,pc:l.n,lib:'Facture',deb:r2(t),cred:0})}}
+  for(const f of S.factures){if(f.promesse||!f.num||vu.has(f.num)||!(num(f.ttc)>0))continue;const c=client(f.clientId),ck=glCk(c.nom,c.code,cm);nomDe(ck,c.nom,c.code);vu.add(f.num);
+    M.push({ck,date:f.date,pc:f.num,lib:estAvoir(f.num)?'Avoir':'Facture',deb:estAvoir(f.num)?0:r2(num(f.ttc)),cred:estAvoir(f.num)?r2(num(f.ttc)):0})}
+  for(const x of reglListe()){if(!(x.montant>0))continue;const ck=glCk(x.client,x.code,cm);nomDe(ck,x.client,x.code);
+    const nums=[...new Set((x.aff||[]).map(a=>a.num).filter(Boolean))];
+    M.push({ck,date:x.date,pc:nums.join(', '),lib:'Règlement'+(x.mode?' '+x.mode.toLowerCase():'')+(x.lib&&!nums.includes(x.lib)?' – '+x.lib:''),deb:0,cred:r2(x.montant)})}
+  M.forEach(m=>m.date=String(m.date||'').slice(0,10));
+  return{M,noms}}
+function glNom(noms,ck){const x=noms.get(ck);if(!x)return ck;return x.n+(x.code?' ('+x.code+')':'')}
+function glCompte(M,ck){const all=M.filter(m=>m.ck===ck).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.deb?0:1)-(b.deb?0:1)||String(a.pc).localeCompare(String(b.pc)));
+  const avant=all.filter(m=>m.date<GL.du),L=all.filter(m=>m.date>=GL.du&&m.date<=GL.au);
+  const ant=GL.ant?r2(avant.reduce((a,m)=>a+m.deb-m.cred,0)):0;let sol=ant;
+  const lignes=L.map(m=>{sol=r2(sol+m.deb-m.cred);return{...m,sol}});
+  return{ant,lignes,deb:r2(L.reduce((a,m)=>a+m.deb,0)),cred:r2(L.reduce((a,m)=>a+m.cred,0)),sol,premier:all[0]?.date||''}}
+const glSolTxt=v=>Math.abs(v)<0.005?'Soldé':v>0?eur(v)+' dû par le client':eur(-v)+' en faveur du client';
+V.grandlivre=()=>{const{M,noms}=glMouv(),cks=[...new Set(M.map(m=>m.ck))].sort((a,b)=>glNom(noms,a).localeCompare(glNom(noms,b)));
+  const sel=[...GL.cl].filter(ck=>noms.has(ck));
+  const comptes=sel.map(ck=>({ck,nom:glNom(noms,ck),...glCompte(M,ck)}));
+  const tab=c=>`<div class="card"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><h2 style="margin:0">${esc(c.nom)}</h2><div class="tools"><button class="btn" data-glsend="${esc(c.ck)}">Envoyer au client</button><button class="btn" data-glrm="${esc(c.ck)}">Retirer</button></div></div>
+    <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>
+    ${GL.ant?`<tr><td>${fr(GL.du)}</td><td></td><td><i>Solde antérieur au ${fr(GL.du)}</i></td><td class="n">${c.ant>0?eur(c.ant):''}</td><td class="n">${c.ant<0?eur(-c.ant):''}</td><td class="n">${eur(c.ant)}</td></tr>`:''}
+    ${c.lignes.map(m=>`<tr><td>${fr(m.date)}</td><td>${esc(m.pc)}</td><td>${esc(m.lib)}</td><td class="n">${m.deb?eur(m.deb):''}</td><td class="n">${m.cred?eur(m.cred):''}</td><td class="n">${eur(m.sol)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">Aucun mouvement sur la période.</td></tr>`}
+    <tr style="font-weight:700"><td colspan="3">Total de la période</td><td class="n">${eur(c.deb)}</td><td class="n">${eur(c.cred)}</td><td class="n">${eur(c.sol)}</td></tr></tbody></table></div>
+    <p style="margin:8px 0 0"><b>Solde au ${fr(GL.au)} : ${esc(glSolTxt(c.sol))}</b>${c.premier&&c.premier>GL.du&&GL.ant?'':''}</p></div>`;
+  return `<div class="card"><h2>Grand livre client</h2><p class="mut" style="margin-top:0">Pour répondre à un client qui demande son grand livre : choisissez le ou les clients et la période, puis imprimez-le en PDF, exportez-le en Excel ou envoyez-le.</p>
+   <div class="tools" style="flex-wrap:wrap;gap:8px;align-items:end">
+    <label>Client <input id="glCl" list="glList" placeholder="Nom ou code client" style="min-width:260px"></label><datalist id="glList">${cks.filter(ck=>!GL.cl.has(ck)).map(ck=>`<option value="${esc(glNom(noms,ck))}">`).join('')}</datalist>
+    <label>Du <input type="date" id="glDu" value="${GL.du}"></label><label>au <input type="date" id="glAu" value="${GL.au}"></label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="glAnt" ${GL.ant?'checked':''} style="min-height:auto"> Reprendre le solde antérieur</label></div>
+   <div class="tools" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn s" data-glp="an">Cette année</button><button class="btn s" data-glp="anp">Année dernière</button><button class="btn s" data-glp="12">12 derniers mois</button><button class="btn s" data-glp="mois">Mois dernier</button></div>
+   ${sel.length?`<div class="tools" style="margin-top:12px"><button class="btn p" id="glPdf">Imprimer / PDF</button><button class="btn" id="glXls">Exporter en Excel</button><button class="btn" id="glRaz">Vider la sélection</button></div>`:''}
+   <p class="mut" style="font-size:13px;margin-bottom:0">Débit = factures (TTC) · Crédit = avoirs et règlements. Le grand livre se construit avec ce qui est dans l'appli : factures et avoirs importés d'EBP (onglet Chiffre d'affaires), factures en attente et règlements. Une facture absente de ces imports n'y figure pas : comparez avec EBP avant envoi si besoin.</p></div>
+  ${sel.length?comptes.map(tab).join('')+(comptes.length>1?`<div class="card"><b>Total des ${comptes.length} comptes : débit ${eur(comptes.reduce((a,c)=>a+c.deb,0))} · crédit ${eur(comptes.reduce((a,c)=>a+c.cred,0))} · solde ${esc(glSolTxt(r2(comptes.reduce((a,c)=>a+c.sol,0))))}</b></div>`:''):`<div class="card mut">Choisissez un client dans la liste ci-dessus (vous pouvez en ajouter plusieurs, par exemple tous les sites d'un même groupe).</div>`}`};
+function glPeriode(k){const y=+TODAY.slice(0,4),d=D(TODAY);
+  if(k==='an'){GL.du=y+'-01-01';GL.au=TODAY}else if(k==='anp'){GL.du=(y-1)+'-01-01';GL.au=(y-1)+'-12-31'}
+  else if(k==='12'){const a=new Date(d);a.setFullYear(a.getFullYear()-1);a.setDate(a.getDate()+1);GL.du=iso(a);GL.au=TODAY}
+  else if(k==='mois'){const a=new Date(d.getFullYear(),d.getMonth()-1,1),b=new Date(d.getFullYear(),d.getMonth(),0);GL.du=iso(a);GL.au=iso(b)}}
+function glPrint(cks){const{M,noms}=glMouv(),list=(cks||[...GL.cl]).filter(ck=>noms.has(ck));if(!list.length)return;
+  $('#print').innerHTML=list.map((ck,i)=>{const c=glCompte(M,ck);return `<section style="${i?'break-before:page':''}">
+   <div style="display:flex;align-items:center;gap:4mm;margin-bottom:3mm"><img src="https://mpc75016.github.io/visite/logo-mady.png" alt="" style="height:16mm" onerror="this.remove()"><div><div style="font-weight:700;font-size:13pt;color:#00463c">MADY PROCLEAN</div><div style="font-size:9pt;color:#444">36 rue Scheffer – Paris · ${esc(FROM)}</div></div></div>
+   <h1>Grand livre client</h1>
+   <div class="meta"><b>${esc(glNom(noms,ck))}</b> · période du ${fr(GL.du)} au ${fr(GL.au)} · édité le ${fr(TODAY)}</div>
+   <table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>
+   ${GL.ant?`<tr><td>${fr(GL.du)}</td><td></td><td>Solde antérieur</td><td class="n">${c.ant>0?eur(c.ant):''}</td><td class="n">${c.ant<0?eur(-c.ant):''}</td><td class="n">${eur(c.ant)}</td></tr>`:''}
+   ${c.lignes.map(m=>`<tr><td>${fr(m.date)}</td><td>${esc(m.pc)}</td><td>${esc(m.lib)}</td><td class="n">${m.deb?eur(m.deb):''}</td><td class="n">${m.cred?eur(m.cred):''}</td><td class="n">${eur(m.sol)}</td></tr>`).join('')||'<tr><td colspan="6">Aucun mouvement sur la période.</td></tr>'}
+   <tr class="st"><td colspan="3">Total de la période</td><td class="n">${eur(c.deb)}</td><td class="n">${eur(c.cred)}</td><td class="n">${eur(c.sol)}</td></tr></tbody></table>
+   <div class="tot" style="margin-top:5mm"><div><b>${esc(glSolTxt(c.sol))}</b>solde au ${fr(GL.au)}</div></div>
+   <p class="foot">Débit : factures TTC · Crédit : avoirs et règlements reçus. Pour toute question : ${esc(FROM)}</p></section>`}).join('');
+  setTimeout(()=>{try{window.print()}catch(_){toast('Impression impossible dans ce navigateur')}},150)}
+function glXls(){const{M,noms}=glMouv(),rows=[];
+  for(const ck of GL.cl){if(!noms.has(ck))continue;const c=glCompte(M,ck),n=glNom(noms,ck);
+    if(GL.ant)rows.push([['s',n],['d',GL.du],['s',''],['s','Solde antérieur'],['e',c.ant>0?c.ant:''],['e',c.ant<0?-c.ant:''],['e',c.ant]]);
+    c.lignes.forEach(m=>rows.push([['s',n],['d',m.date],['s',m.pc],['s',m.lib],['e',m.deb||''],['e',m.cred||''],['e',m.sol]]))}
+  xlsxSimple(['Client','Date','Pièce','Libellé','Débit','Crédit','Solde'],rows,[34,12,22,40,14,14,14],`Grand livre ${fr(GL.du).replace(/\//g,'-')} au ${fr(GL.au).replace(/\//g,'-')}.xlsx`,[4,5])}
+function glEnvoi(ck){const{M,noms}=glMouv(),x=noms.get(ck);if(!x)return;const c=glCompte(M,ck),nom=glNom(noms,ck),cli=clientDe(x.n,x.code);
+  formEnvoi({titre:'Envoyer le grand livre – '+nom,clientNom:cli?.nom||x.n,to:cli?.email||'',subject:`Grand livre MADY PROCLEAN – ${x.n} – du ${fr(GL.du)} au ${fr(GL.au)}`,
+    text:`Bonjour,\n\nComme demandé, veuillez trouver ci-joint votre grand livre client pour la période du ${fr(GL.du)} au ${fr(GL.au)}.\n\nSolde au ${fr(GL.au)} : ${glSolTxt(c.sol)}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`,
+    type:'grand-livre',ref:ck,pdfOblig:true});
+  toast('Joignez le PDF : bouton « Imprimer / PDF », puis « Enregistrer au format PDF »')}
+$('#main').addEventListener('click',e=>{if(location.hash!=='#grandlivre')return;const t=e.target,b=t.closest('button');if(!b)return;
+  if(b.dataset.glp){glPeriode(b.dataset.glp);render()}else if(b.dataset.glrm){GL.cl.delete(b.dataset.glrm);render()}else if(b.dataset.glsend)glEnvoi(b.dataset.glsend);
+  else if(b.id==='glPdf')glPrint();else if(b.id==='glXls')glXls();else if(b.id==='glRaz'){GL.cl.clear();render()}});
+$('#main').addEventListener('change',e=>{if(location.hash!=='#grandlivre')return;const t=e.target;
+  if(t.id==='glDu'||t.id==='glAu'){if(/^\d{4}-\d{2}-\d{2}$/.test(t.value)){GL[t.id==='glDu'?'du':'au']=t.value;if(GL.au<GL.du)[GL.du,GL.au]=[GL.au,GL.du];render()}}
+  else if(t.id==='glAnt'){GL.ant=t.checked;render()}
+  else if(t.id==='glCl'){const{noms}=glMouv(),v=nomN(t.value),code=normCode(t.value);let ck=[...noms.keys()].find(k=>nomN(glNom(noms,k))===v)||(noms.has('#'+code)?'#'+code:null)||(noms.has(v)?v:null);
+    if(!ck){const c=[...noms.keys()].filter(k=>nomN(glNom(noms,k)).includes(v));if(v&&c.length===1)ck=c[0]}
+    if(ck){GL.cl.add(ck);render();refocus('#glCl')}else if(v)toast('Client introuvable')}});
 function render(){
   const v=(location.hash||'#tableau').slice(1),view=V[v]?v:'tableau';
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+view));
