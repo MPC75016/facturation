@@ -106,9 +106,8 @@ tr.click{cursor:pointer}tr.click:hover,tr.on{background:var(--panel)}
 .lbox{background:var(--bg);border-radius:16px;padding:28px;width:min(420px,100%);display:grid;gap:12px}
 .lbox h1{font-size:32px}.lbox input{width:100%}.lbox p{margin:0}#lockErr{color:var(--coral);font-weight:600;min-height:1.2em}
 #print{display:none}
-@page glivre{size:A4;margin:0}
-@media print{#print section.gl{page:glivre}#print table.glp{width:100%;border-collapse:collapse}#print table.glp>thead>tr>td,#print table.glp>tfoot>tr>td{border:0;padding:0}#print table.glp>tbody>tr>td.glc{border:0;padding:0 12mm;vertical-align:top}#print table.glp>thead div{height:14mm}#print table.glp>tfoot div{height:12mm}}
-@media print{@page{size:A4;margin:14mm 12mm}body{background:#fff!important;color:#000!important;font-size:11pt}header,nav,main,#dlg,.toast,#lock{display:none!important}#print{display:block!important}
+@media print{#print table.glp{width:100%;border-collapse:collapse}#print table.glp>thead>tr>td,#print table.glp>tfoot>tr>td,#print table.glp>tbody>tr>td.glc{border:0;padding:0;vertical-align:top}}
+@media print{@page{size:A4;margin:0}body{margin:0!important;padding:14mm 12mm!important;box-decoration-break:clone;-webkit-box-decoration-break:clone;background:#fff!important;color:#000!important;font-size:11pt}header,nav,main,#dlg,.toast,#lock{display:none!important}#print{display:block!important}
  #print h1{font-size:20pt;margin:0 0 2mm;color:#00463c}#print .meta{font-size:10pt;color:#444;margin-bottom:5mm}#print .tot{display:flex;gap:10mm;margin:0 0 6mm;font-size:11pt}#print .tot b{font-size:14pt;display:block;color:#00463c}
  #print h2{font-size:12.5pt;margin:6mm 0 2mm;color:#00463c;break-after:avoid}#print table{width:100%;border-collapse:collapse;font-size:9.5pt}#print th{border-bottom:1.5pt solid #00463c;text-align:left;padding:1.5mm;color:#000}
  #print td{border-bottom:.5pt solid #ccc;padding:1.5mm;vertical-align:top}#print tr{break-inside:avoid}#print .n{text-align:right;white-space:nowrap}#print .st td{font-weight:700;border-bottom:1pt solid #00463c}#print .late h2{color:#c0392b}#print .foot{margin-top:6mm;font-size:8.5pt;color:#555}}
