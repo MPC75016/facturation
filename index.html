@@ -773,8 +773,12 @@ function analyseRegl(rows){rows=rows.filter(r=>r.some(x=>String(x).trim()));
    <p>${eur(N.reduce((a,x)=>a+x.montant,0))} de règlements nouveaux, du ${fr(ds[0])} au ${fr(ds[ds.length-1])}. <b>${dans.length}</b> concernent des factures suivies dans l'appli ; les autres alimentent l'historique qui sert à prévoir les dates de paiement de chaque client.</p>
    ${sansRef.length?`<details><summary class="mut">${sansRef.length} règlement(s) sans n° de facture lisible : rattachés automatiquement si une facture du client a exactement ce montant</summary><table><tbody>${sansRef.map(x=>`<tr><td>${fr(x.date)}</td><td>${esc(x.client)}</td><td class="n">${eur(x.montant)}</td><td class="mut">${esc(x.lib)}</td></tr>`).join('')}</tbody></table></details>`:''}
    ${douteux.length?`<details><summary class="mut">${douteux.length} référence(s) interprétée(s) (préfixe manquant, série abrégée ou faute de frappe) : à vérifier</summary><table><tbody>${douteux.map(x=>`<tr><td>${fr(x.date)}</td><td>${esc(x.client)}</td><td class="mut">${esc(x.lib)}</td><td>→ ${esc(x.refs.map(y=>y.num||'?').join(', '))}</td></tr>`).join('')}</tbody></table></details>`:''}
-   <div class="tools" style="margin-top:12px"><button class="btn p" id="rImp" ${N.length?'':'disabled'}>Importer ${N.length} règlement(s)</button></div></div>`}
+   ${iK<0?`<p class="mut" style="font-size:14px">Cette liste n'a pas de colonne « Code client » : pensez à l'ajouter dans EBP, elle permet de rattacher chaque règlement au bon site (ex. tous les Hippo s'appellent « HIPPO EXPLOITATION »).</p>`:codesAFill(L).length?`<p style="font-size:14px"><b>${codesAFill(L).length}</b> règlement(s) déjà importé(s) vont recevoir leur code client.</p>`:''}
+   <div class="tools" style="margin-top:12px"><button class="btn p" id="rImp" ${N.length||codesAFill(L).length?'':'disabled'}>${N.length?`Importer ${N.length} règlement(s)`:'Compléter les codes clients'}</button></div></div>`}
+const codesAFill=L=>(L||[]).filter(x=>!x.nouveau&&x.code&&(S.regl||[]).some(r=>r.id===x.id&&normCode(r.code)!==x.code));
 function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,auto=0;const touch=new Set(),nonR=[];
+  // règlements déjà importés : on complète (ou corrige) leur code client si la liste EBP l'indique
+  let nCode=0;const byId=new Map((S.regl||[]).map(r=>[r.id,r]));for(const x of codesAFill(RIMP)){const r=byId.get(x.id);if(r){r.code=x.code;nCode++}}
   for(const x of N){const ck=key(x.client),memeCli=f=>{const c=client(f.clientId);return x.code&&c.code?c.code===x.code:key(c.nom)===ck||key(c.nomEBP||'')===ck};let nums=x.refs.map(y=>y.num).filter(Boolean);
     if(!nums.length){const f=ouvertes().find(f=>memeCli(f)&&Math.abs(reste(f)-x.montant)<0.02);if(f){nums=[f.num];auto++}else nonR.push(x)}
     let resteAff=x.montant;const aff=[];
@@ -784,8 +788,8 @@ function importRegl(){const N=(RIMP||[]).filter(x=>x.nouveau);let sold=0,part=0,
       const m=Math.min(resteAff,reste(f));if(m<=0.005)continue;
       f.paiements.push({date:x.date,montant:r2(m),mode:x.mode||'Virement',confirmee:true,regl:x.id,ref:x.lib});resteAff=r2(resteAff-m);aff.push({num:n,montant:r2(m)});reste(f)<=0.005?sold++:part++}
     S.regl.push({id:x.id,date:x.date,client:x.client,code:x.code||'',montant:x.montant,mode:x.mode,lib:x.lib,nums,affecte:aff})}
-  S.params.dernierImportRegl=TODAY;HC=null;save();journal('import règlements',{n:N.length,sold,part});RIMP=null;
-  $('#rRes').innerHTML=`<div class="card"><h3>Import terminé</h3><p>${N.length} règlement(s) enregistré(s). Factures suivies dans l'appli : <b>${sold}</b> soldée(s), <b>${part}</b> réglée(s) en partie${auto?` ; ${auto} règlement(s) sans n° de facture rattaché(s) grâce au montant`:''}. Les habitudes de paiement ont été recalculées client par client sur leurs derniers règlements.</p>
+  S.params.dernierImportRegl=TODAY;HC=null;save();journal('import règlements',{n:N.length,sold,part,codes:nCode});RIMP=null;
+  $('#rRes').innerHTML=`<div class="card"><h3>Import terminé</h3><p>${N.length} règlement(s) enregistré(s).${nCode?` Code client ajouté à <b>${nCode}</b> règlement(s) déjà importé(s).`:''} Factures suivies dans l'appli : <b>${sold}</b> soldée(s), <b>${part}</b> réglée(s) en partie${auto?` ; ${auto} règlement(s) sans n° de facture rattaché(s) grâce au montant`:''}. Les habitudes de paiement ont été recalculées client par client sur leurs derniers règlements.</p>
    ${nonR.length?`<p class="mut">${nonR.length} règlement(s) sans n° de facture n'ont pas pu être rattachés à une facture (ils restent dans l'historique) : ${nonR.slice(0,12).map(x=>esc(x.client)+' '+eur(x.montant)+' le '+fr(x.date)).join(' ; ')}${nonR.length>12?' …':''}</p>`:''}</div>`;
   header();toast('Règlements importés')}
 
@@ -1067,7 +1071,10 @@ function glMouv(){const cm=caCodeMap(),M=[],noms=new Map(),vu=new Set();
   // nom EBP -> codes clients vus sur les factures (pour un règlement sans référence exploitable)
   const codesNom=new Map();for(const[k,c]of Object.entries(S.cam))for(const l of c.lignes||[]){const code=normCode(l.cc);if(!code||isAv(l))continue;const nn=nomN(l.c);(codesNom.get(nn)||codesNom.set(nn,new Set()).get(nn)).add(code)}
   const ckSeul=(nom,code)=>{if(code)return glCk(nom,code,cm);const set=codesNom.get(nomN(nom));return set&&set.size===1?'#'+[...set][0]:glCk(nom,'',cm)};
+  // factures déjà couvertes par un règlement importé d'EBP : un paiement saisi à la main sur la même facture ne compte pas une 2e fois
+  const ebpNums=new Set();for(const r of S.regl||[]){if(r.manuel)continue;(r.nums||[]).forEach(n=>ebpNums.add(n));(r.affecte||[]).forEach(a=>a.num&&ebpNums.add(a.num));(String(r.lib||'').toUpperCase().match(/[A-Z]{1,3}\d{8,}/g)||[]).forEach(n=>ebpNums.add(n))}
   for(const x of reglListe()){if(!(x.montant>0))continue;
+    if(x.src==='fact'){const p=S.factures.find(f=>f.id===x.fid)?.paiements?.[x.pi];if(p?.regl||(x.aff||[]).some(a=>ebpNums.has(a.num)))continue}
     // n° de facture : ceux du règlement + ceux écrits en clair dans son libellé (l'import a parfois mal recopié la référence)
     const enClair=(String(x.lib||'').toUpperCase().match(/[A-Z]{1,3}\d{8,}/g)||[]).filter(n=>parNum.has(n));
     const nums=[...new Set((x.aff||[]).map(a=>a.num).filter(Boolean).concat(enClair))],lib0='Règlement'+(x.mode?' '+x.mode.toLowerCase():'')+(x.lib&&!nums.includes(String(x.lib).trim())?' – '+x.lib:'');
