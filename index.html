@@ -417,6 +417,7 @@ V.import=()=>{const ks=Object.keys(S.cam).filter(k=>(S.cam[k].lignes||[]).length
  return `<div class="card" style="border-color:var(--g)"><h2>Importer toutes les factures et avoirs</h2>
  <p>Toutes les factures émises, <b>réglées ou non</b>, et les avoirs : ils alimentent le chiffre d'affaires et les grands livres clients. Dans EBP, exportez (ou copiez) la liste des factures puis celle des avoirs avec les colonnes <b>N° document, Date, Code client, Nom du client, Total HT</b> et si possible <b>Total TTC</b>. Les documents déjà importés sont mis à jour, jamais en double.</p>
  <div class="tools" style="flex-wrap:wrap">${caBtns()}</div>
+ ${S.params.caUndo?(u=>`<p style="margin:10px 0 0">Dernier import (${u.av?'avoirs':'factures'}) le ${fr(u.le.slice(0,10))} à ${new Date(u.le).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} : ${u.ajout.length} ajouté(s)${u.prec.length?`, ${u.prec.length} modifié(s)`:''}. <button class="btn s" id="caUndo">Annuler cet import</button></p>`)(S.params.caUndo):''}
  <p class="mut" style="font-size:14px;margin-bottom:0">${nb?`Déjà dans l'appli : ${nb} factures et avoirs, de ${esc(nomMois(ks[0]))} ${ks[0].slice(0,4)} à ${esc(nomMois(ks[ks.length-1]))} ${ks[ks.length-1].slice(0,4)}${der?` · dernier import le ${fr(der)}`:''}.`:'Aucune facture importée pour l\'instant.'}</p></div>
  <div class="card" style="border-color:var(--g)"><h2>Importer les règlements reçus</h2>
  <p>Dans EBP, ouvrez la liste des <b>règlements clients</b>, sélectionnez les lignes (Ctrl + A), copiez (Ctrl + C) et collez ici. Vous pouvez aussi choisir un fichier Excel ou CSV de cette liste. Chaque règlement est rattaché aux factures citées dans « Libellé/Référence » ; la date de règlement réelle est enregistrée et les prévisions des mois suivants sont recalculées. Les lignes déjà importées sont reconnues et ignorées.</p>
@@ -950,13 +951,27 @@ function caParse(rows){SGAPP={};const N=x=>String(x??'').trim(),hd=x=>N(x).toLow
       for(let c=0;c<r.length;c++)if(c!==H.n&&CANUM.test(N(r[c]))&&r[c+3]!==''&&!isNaN(num(r[c+3])))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))});continue}
     for(let c=0;c<r.length;c++)if(CANUM.test(N(r[c]))&&r[c+3]!==''&&r[c+3]!=null&&/^-?[\d\s.,]+$/.test(String(r[c+3]).replace(/[€ ]/g,'').trim()))L.set(N(r[c]),{n:N(r[c]),d:pDate(r[c+1]),c:N(r[c+2]),ht:r2(num(r[c+3]))})}
   return [...L.values()]}
-function caImport(rows,avoirs){const L=caParse(rows);if(avoirs)L.forEach(l=>l.av=true);if(!L.length){toast('Aucune facture reconnue : il faut les colonnes N° document, Date, Nom du client et Total Net HT');return}
+// numéros définitifs EBP : FF, FI, FP, AV (+ FFF) suivis de l'année ; FA00000001, DE…, F9… = factures non validées / brouillons
+const NUM_VALIDE=/^(FFF|FF|FI|FP|AV)20\d{2}\d{4,}$/;
+function caImport(rows,avoirs){let L=caParse(rows);if(avoirs)L.forEach(l=>l.av=true);
+  const rej=L.filter(l=>!NUM_VALIDE.test(l.n));L=L.filter(l=>NUM_VALIDE.test(l.n));
+  if(!L.length){toast(rej.length?`Aucune facture validée : ${rej.length} document(s) à numéro provisoire ignoré(s) (${rej.slice(0,5).map(l=>l.n).join(', ')}${rej.length>5?'…':''})`:'Aucune facture reconnue : il faut les colonnes N° document, Date, Nom du client et Total Net HT');return}
   const par={};for(const l of L)(par[caMoisDe(l)]=par[caMoisDe(l)]||[]).push(l);const ks=Object.keys(par).sort();
-  let nv=0,maj=0;for(const k of ks)for(const l of par[k]){const o=S.cam[k]?.lignes?.find(x=>x.n===l.n);if(!o)nv++;else if(JSON.stringify(o)!==JSON.stringify(l))maj++}
+  // mémorise de quoi annuler cet import : documents ajoutés + ancienne version de ceux réellement modifiés (l'ajout du seul TTC ne compte pas)
+  const sansT=x=>{const{t,...r}=x;return JSON.stringify(r)};const undo={le:new Date().toISOString(),par:USER?.email||'',av:!!avoirs,ajout:[],prec:[]};
+  let nv=0,maj=0;for(const k of ks)for(const l of par[k]){const o=S.cam[k]?.lignes?.find(x=>x.n===l.n);if(!o){nv++;undo.ajout.push(l.n)}else if(JSON.stringify(o)!==JSON.stringify(l)){maj++;if(sansT(o)!==sansT(l))undo.prec.push({k,l:o})}}
   for(const k of ks){const old=new Map((S.cam[k]?.lignes||[]).map(l=>[l.n,l]));for(const l of par[k])old.set(l.n,l);S.cam[k]={lignes:[...old.values()],importeLe:TODAY,par:USER?.email||''}}
   if(Object.keys(SGAPP).length)S.params.caSG={...SGAPP,...(S.params.caSG||{})};
-  save();CAF.du=CAF.au='';CAM='';render();journal('import CA',{mois:ks,n:L.length,nv,maj});
-  toast(`${L.length} ${avoirs?'avoir':'document'}(s) lus sur ${ks.length} mois : ${nv} ajouté(s), ${maj} mis à jour, ${L.length-nv-maj} déjà présent(s)`)}
+  if(undo.ajout.length||undo.prec.length)S.params.caUndo=undo;
+  save();CAF.du=CAF.au='';CAM='';render();journal('import CA',{mois:ks,n:L.length,nv,maj,ignores:rej.map(l=>l.n)});
+  const msg=`${L.length} ${avoirs?'avoir':'document'}(s) lus sur ${ks.length} mois : ${nv} ajouté(s), ${maj} mis à jour, ${L.length-nv-maj} déjà présent(s)`;
+  if(rej.length)open(`<h3>Import terminé</h3><p>${esc(msg)}.</p><p><b>${rej.length} document(s) non importé(s)</b> : leur numéro n'est pas un numéro définitif EBP (facture non validée ou brouillon).</p><p class="mut" style="font-size:14px">${rej.map(l=>esc(l.n)+' – '+esc(l.c)).join('<br>')}</p><div class="tools"><button class="btn p" data-close>OK</button></div>`);
+  else toast(msg)}
+function caAnnuler(){const u=S.params.caUndo;if(!u)return;const aj=new Set(u.ajout);let ret=0,rest=0;
+  for(const k of Object.keys(S.cam)){const c=S.cam[k];if(!c.lignes)continue;const avant=c.lignes.length;c.lignes=c.lignes.filter(l=>!aj.has(l.n));ret+=avant-c.lignes.length}
+  for(const{k,l}of u.prec||[]){const c=S.cam[k]=S.cam[k]||{lignes:[]};const i=c.lignes.findIndex(x=>x.n===l.n);if(i>=0)c.lignes[i]=l;else c.lignes.push(l);rest++}
+  delete S.params.caUndo;caIdx.s=null;save();render();journal('annulation import CA',{retirees:ret,restaurees:rest,import:u.le});
+  toast(`Import annulé : ${ret} document(s) retiré(s)${rest?`, ${rest} remis(es) comme avant`:''}`)}
 function caXls(){const all=caAll(),sel=caFiltre(all,CAF.du,CAF.au),ks=caRange(CAF.du,CAF.au),c=v=>typeof v==='number'?String(r2(v)).replace('.',','):/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
   const rows=[['Chiffre d\'affaires HT',caNomM(CAF.du)+' à '+caNomM(CAF.au)+(CAF.cl.size||CAF.sg||CAF.ty?' (filtré)':'')],[],['Mois','Forfaits','Interventions','Privat','Autres / avoirs','Total HT']];
   for(const k of ks){const L=sel.filter(l=>l.k===k),t=x=>L.filter(l=>l.ty===x).reduce((a,l)=>a+l.v,0);rows.push([caNomM(k),t('FF'),t('FI'),t('FP'),t('AU')+t('AV'),L.reduce((a,l)=>a+l.v,0)])}
@@ -1149,6 +1164,7 @@ function glEnvoi(ck){const{M,noms}=glMouv(),x=noms.get(ck);if(!x)return;const c=
     text:`Bonjour,\n\nComme demandé, veuillez trouver ci-joint votre grand livre client pour la période du ${fr(GL.du)} au ${fr(GL.au)}.\n\nSolde au ${fr(GL.au)} : ${glSolTxt(c.sol)}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`,
     type:'grand-livre',ref:ck,pdfOblig:true});
   toast('Joignez le PDF : bouton « Imprimer / PDF », puis « Enregistrer au format PDF »')}
+$('#main').addEventListener('click',e=>{if(e.target.closest('#caUndo')){const u=S.params.caUndo;if(u)ask(`Annuler l'import du ${fr(u.le.slice(0,10))} ? ${u.ajout.length} document(s) ajouté(s) seront retirés${u.prec.length?` et ${u.prec.length} remis comme avant`:''}.`,caAnnuler,'Annuler l\'import');}});
 $('#main').addEventListener('click',e=>{if(location.hash!=='#grandlivre')return;const t=e.target,b=t.closest('button');if(!b)return;
   if(b.dataset.glp){glPeriode(b.dataset.glp);render()}else if(b.dataset.glrm){GL.cl.delete(b.dataset.glrm);render()}else if(b.dataset.glsend)glEnvoi(b.dataset.glsend);
   else if(b.id==='glPdf')glPrint();else if(b.id==='glXls')glXls();else if(b.id==='glRaz'){GL.cl.clear();render()}});
