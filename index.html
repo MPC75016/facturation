@@ -1074,7 +1074,7 @@ function glCompte(M,ck){const all=M.filter(m=>m.ck===ck).sort((a,b)=>a.date<b.da
   const lignes=L.map(m=>{sol=r2(sol+m.deb-m.cred);return{...m,sol}});
   return{ant,lignes,deb:r2(L.reduce((a,m)=>a+m.deb,0)),cred:r2(L.reduce((a,m)=>a+m.cred,0)),sol,premier:all[0]?.date||''}}
 const glSolTxt=v=>Math.abs(v)<0.005?'Soldé':v>0?eur(v)+' dû par le client':eur(-v)+' en faveur du client';
-V.grandlivre=()=>{const{M,noms}=glMouv(),cks=[...new Set(M.map(m=>m.ck))].sort((a,b)=>glNom(noms,a).localeCompare(glNom(noms,b)));
+V.grandlivre=()=>{const couv={f:Object.keys(S.cam).filter(k=>(S.cam[k].lignes||[]).length).sort()[0]||'',r:(S.regl||[]).map(r=>String(r.date||'').slice(0,10)).filter(Boolean).sort()[0]||''};const{M,noms}=glMouv(),cks=[...new Set(M.map(m=>m.ck))].sort((a,b)=>glNom(noms,a).localeCompare(glNom(noms,b)));
   const sel=[...GL.cl].filter(ck=>noms.has(ck));
   const comptes=sel.map(ck=>({ck,nom:glNom(noms,ck),...glCompte(M,ck)}));
   const tab=c=>`<div class="card"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><h2 style="margin:0">${esc(c.nom)}</h2><div class="tools"><button class="btn" data-glsend="${esc(c.ck)}">Envoyer au client</button><button class="btn" data-glrm="${esc(c.ck)}">Retirer</button></div></div>
@@ -1090,7 +1090,8 @@ V.grandlivre=()=>{const{M,noms}=glMouv(),cks=[...new Set(M.map(m=>m.ck))].sort((
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="glAnt" ${GL.ant?'checked':''} style="min-height:auto"> Reprendre le solde antérieur</label></div>
    <div class="tools" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn s" data-glp="an">Cette année</button><button class="btn s" data-glp="anp">Année dernière</button><button class="btn s" data-glp="12">12 derniers mois</button><button class="btn s" data-glp="mois">Mois dernier</button></div>
    ${sel.length?`<div class="tools" style="margin-top:12px"><button class="btn p" id="glPdf">Imprimer / PDF</button><button class="btn" id="glXls">Exporter en Excel</button><button class="btn" id="glRaz">Vider la sélection</button></div>`:''}
-   <p class="mut" style="font-size:13px;margin-bottom:0">Débit = factures (TTC) · Crédit = avoirs et règlements. Le grand livre se construit avec ce qui est dans l'appli : factures et avoirs importés d'EBP (onglet Chiffre d'affaires), factures en attente et règlements. Une facture absente de ces imports n'y figure pas : comparez avec EBP avant envoi si besoin.</p></div>
+   <p class="mut" style="font-size:13px;margin-bottom:0">Débit = factures (TTC) · Crédit = avoirs et règlements. Données disponibles dans l'appli : factures et avoirs EBP ${couv.f?`depuis ${esc(nomMois(couv.f))} ${couv.f.slice(0,4)}`:'(aucun import)'}, règlements ${couv.r?`depuis le ${fr(couv.r)}`:'(aucun import)'}.</p>
+   ${GL.du<(couv.f?couv.f+'-01':'9')||GL.du<(couv.r||'9')?`<p style="font-size:13px;margin:6px 0 0;color:var(--coral);font-weight:600">La période commence avant ces dates : le solde antérieur et les premières lignes peuvent être incomplets. Comparez avec EBP avant d'envoyer.</p>`:''}</div>
   ${sel.length?comptes.map(tab).join('')+(comptes.length>1?`<div class="card"><b>Total des ${comptes.length} comptes : débit ${eur(comptes.reduce((a,c)=>a+c.deb,0))} · crédit ${eur(comptes.reduce((a,c)=>a+c.cred,0))} · solde ${esc(glSolTxt(r2(comptes.reduce((a,c)=>a+c.sol,0))))}</b></div>`:''):`<div class="card mut">Choisissez un client dans la liste ci-dessus (vous pouvez en ajouter plusieurs, par exemple tous les sites d'un même groupe).</div>`}`};
 function glPeriode(k){const y=+TODAY.slice(0,4),d=D(TODAY);
   if(k==='an'){GL.du=y+'-01-01';GL.au=TODAY}else if(k==='anp'){GL.du=(y-1)+'-01-01';GL.au=(y-1)+'-12-31'}
