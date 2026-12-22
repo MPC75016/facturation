@@ -609,16 +609,16 @@ function pdfInterv(){if(!INTERV){toast('Chargez d\'abord la liste depuis Notion'
     <table><thead><tr><th>Date</th><th>Prestation / lieu</th><th>Agents</th><th>Horaires</th><th>Facturation</th><th>Commentaires</th></tr></thead><tbody>${xs.map(ligne).join('')}</tbody></table></section>`).join('')||'<p>Aucune intervention.</p>')}
 /* ---------- Envoi des e-mails depuis facturation@ ---------- */
 const lireB64=file=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(file)});
-function formEnvoi({titre,clientNom,to,subject,text,textFn,ref,type,onSent,pdfOblig,suite,olds}){const oldDef=f=>!bloque(f)&&enRetard(f);if(textFn)text=textFn(false,(olds||[]).filter(oldDef));
+function formEnvoi({titre,clientNom,to,cc,subject,text,textFn,ref,type,onSent,pdfOblig,suite,olds,pdfLabel}){const oldDef=f=>!bloque(f)&&enRetard(f);if(textFn)text=textFn(false,(olds||[]).filter(oldDef));
   const c=clientNom?clientDe(clientNom):null;
   open(`<h3>${esc(titre)}</h3><p class="mut">Envoi depuis ${esc(FROM)}. Une copie est gardée dans les « Messages envoyés » de cette boîte.</p><form class="form" id="fenv">
    <label>À <span class="mut">(plusieurs adresses : séparez par une virgule)</span><input name="to" required value="${esc(to||'')}" placeholder="compta@client.fr"></label>
    ${c?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="memo" ${c.email?'':'checked'} style="min-height:auto"> Enregistrer cette adresse pour ${esc(c.nom)}</label>`:''}
-   <label>Copie (Cc)<input name="cc" placeholder="facultatif"></label>
+   <label>Copie (Cc)<input name="cc" placeholder="facultatif" value="${esc(cc||'')}"></label>
    ${olds?.length?`<div><b>Rappeler aussi dans cet e-mail les factures en attente du client</b><div class="mut" style="font-size:14px;margin-bottom:4px">Cochées par défaut : celles dont la date prévue est dépassée (au-delà de la tolérance du client).</div>${olds.map(f=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-old="${f.id}" ${oldDef(f)?'checked':''} style="min-height:auto"> ${esc(ligneF(f).slice(2))} <span class="mut">· ${bloque(f)?'bloquée':prevu(f)<TODAY?diff(TODAY,prevu(f))+' j de retard':'prévue le '+fr(prevu(f))}</span></label>`).join('')}</div>`:''}
    <label>Objet<input name="subject" required value="${esc(subject)}"></label>
    <label>Message<textarea name="text" required style="min-height:200px">${esc(text)}</textarea></label>
-   <label>Facture(s) en PDF ${pdfOblig?'':'<span class="mut">(facultatif)</span>'}<input type="file" name="pdf" accept="application/pdf,.pdf" multiple ${pdfOblig?'required':''}></label>
+   <label>${esc(pdfLabel||'Facture(s) en PDF')} ${pdfOblig?'':'<span class="mut">(facultatif)</span>'}<input type="file" name="pdf" accept="application/pdf,.pdf" multiple ${pdfOblig?'required':''}></label>
    <p id="envErr" style="color:var(--coral);font-weight:600"></p>
    <div class="tools"><button class="btn p" id="envOk">Envoyer</button><button type="button" class="btn" data-close>Annuler</button>${suite?'<button type="button" class="btn" id="envSkip">Passer ce client</button>':''}</div></form>`);
   if(suite)$('#envSkip').onclick=()=>{close();setTimeout(suite,200)};
@@ -1164,7 +1164,7 @@ function glEnvoi(ck){const{M,noms}=glMouv(),x=noms.get(ck);if(!x)return;const c=
     text:`Bonjour,\n\nComme demandé, veuillez trouver ci-joint votre grand livre client pour la période du ${fr(GL.du)} au ${fr(GL.au)}.\n\nSolde au ${fr(GL.au)} : ${glSolTxt(c.sol)}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`,
     type:'grand-livre',ref:ck,pdfOblig:true});
   toast('Joignez le PDF : bouton « Imprimer / PDF », puis « Enregistrer au format PDF »')}
-$('#main').addEventListener('click',e=>{if(e.target.closest('#caUndo')){const u=S.params.caUndo;if(u)ask(`Annuler l'import du ${fr(u.le.slice(0,10))} ? ${u.ajout.length} document(s) ajouté(s) seront retirés${u.prec.length?` et ${u.prec.length} remis comme avant`:''}.`,caAnnuler,'Annuler l\'import');}});
+$('#main').addEventListener('click',e=>{if(e.target.closest('#ivRelance')){relanceIv();return}if(e.target.closest('#caUndo')){const u=S.params.caUndo;if(u)ask(`Annuler l'import du ${fr(u.le.slice(0,10))} ? ${u.ajout.length} document(s) ajouté(s) seront retirés${u.prec.length?` et ${u.prec.length} remis comme avant`:''}.`,caAnnuler,'Annuler l\'import');}});
 $('#main').addEventListener('click',e=>{if(location.hash!=='#grandlivre')return;const t=e.target,b=t.closest('button');if(!b)return;
   if(b.dataset.glp){glPeriode(b.dataset.glp);render()}else if(b.dataset.glrm){GL.cl.delete(b.dataset.glrm);render()}else if(b.dataset.glsend)glEnvoi(b.dataset.glsend);
   else if(b.id==='glPdf')glPrint();else if(b.id==='glXls')glXls();else if(b.id==='glRaz'){GL.cl.clear();render()}});
@@ -1280,7 +1280,7 @@ V.afacturer=()=>{
   if(!INTERV&&!IV_LOAD&&!IV_ERR){setTimeout(loadInterv);return '<p class="mut">Lecture de Notion…</p>'}
   const head=`<div class="tools"><button class="btn p" id="ivLoad" ${IV_LOAD?'disabled':''}>${IV_LOAD?'Lecture de Notion…':'Actualiser depuis Notion'}</button>
     <select id="fI">${[['actives','À traiter (hors facturées)'],['pret','Prêtes à facturer'],['valid','Attendent la validation direction'],['nontraite','Pas encore traitées'],['tarif_demande','Tarif demandé'],['a_facturer','Tarif connu, à facturer'],['futur','À venir'],['facturee','Facturées depuis l\'appli'],['non_facturable','Non facturables'],['toutes','Toutes']].map(([v,l])=>`<option value="${v}" ${fI===v?'selected':''}>${l}</option>`).join('')}</select>
-    <button class="btn" id="dtGroup" ${SEL.size?'':'disabled'}>Demande de tarif groupée (${SEL.size})</button><button class="btn p" id="pdfIv">${SEL.size?`PDF des ${SEL.size} sélectionnée(s)`:'PDF des interventions affichées'}</button>
+    <button class="btn" id="dtGroup" ${SEL.size?'':'disabled'}>Demande de tarif groupée (${SEL.size})</button><button class="btn" id="ivRelance">Relancer les infos manquantes${SEL.size?` (${SEL.size} sélectionnée(s))`:''}</button><button class="btn p" id="pdfIv">${SEL.size?`PDF des ${SEL.size} sélectionnée(s)`:'PDF des interventions affichées'}</button>
     <span class="mut">${INTERV_AT?'Lu dans Notion à '+new Date(INTERV_AT).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}</span></div>
     ${IV_ERR?`<p style="color:var(--coral);font-weight:600">${esc(IV_ERR)}</p>`:''}
     <p class="mut">Toutes les interventions de la base Notion « Planning d'interventions ». Le filtre « Facturation dans Notion » est réglé sur « À facturer » (case 🔁 Facturation non cochée) : choisissez « Toutes » pour voir aussi celles déjà facturées. Les heures sont estimées à partir des horaires saisis.</p>`;
@@ -1316,6 +1316,7 @@ V.afacturer=()=>{
     <label>Facture EBP possible<select data-if="ebp"><option value="">Toutes</option><option value="oui" ${F.ebp==='oui'?'selected':''}>Oui (à vérifier)</option><option value="non" ${F.ebp==='non'?'selected':''}>Non</option></select></label>
     <label>Trier par<select data-if="tri">${[['date','Date (anciennes d\'abord)'],['recent','Date (récentes d\'abord)'],['client','Client (A → Z)'],['heures','Heures (plus gros)']].map(([v,l])=>`<option value="${v}" ${F.tri===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <div style="align-self:end"><button type="button" class="btn" id="ivReset">Effacer les filtres</button></div></div></details>`;
+  IV_AFF=L;
   return head+panneau+`<p class="mut">${L.length} intervention${L.length>1?'s':''}${nv?` · ${nv} fiche(s) vide(s) masquée(s)`:''}</p>`+(L.length?`<table class="stack"><thead><tr><th></th><th>Date</th><th>Client / lieu</th><th>Prestation</th><th>Agents</th><th>Horaires et heures</th><th>Notion</th><th>Suivi facturation</th><th>Commentaires</th><th></th></tr></thead><tbody>${L.map(it=>{
     const s=suiviI(it.id),e=etatN(it),h=heures(it),cand=candidats(it);
     return `<tr><td><input type="checkbox" data-sel="${esc(it.id)}" ${SEL.has(it.id)?'checked':''} style="min-height:auto" aria-label="Sélectionner"></td><td>${it.date?fr(it.date):'<span class="mut">sans date</span>'}${it.dateFin&&it.dateFin!==it.date?`<br><span class="mut">au ${fr(it.dateFin)}</span>`:''}</td><td><b>${esc(it.clients.join(' / ')||'Client non renseigné')}</b>${it.lieu?`<br><span class="mut">${esc(it.lieu)}</span>`:''}${it.superviseur?`<br><span class="mut">Superviseur : ${esc(it.superviseur)}</span>`:''}</td>
@@ -1328,7 +1329,18 @@ V.afacturer=()=>{
     <td style="white-space:nowrap">${it.facturation&&s.statut!=='facturee'?'<span class="mut">Case Facturation cochée dans Notion</span>':s.statut!=='facturee'&&s.statut!=='non_facturable'?`<button class="btn s" data-dt="${esc(it.id)}">Demander le tarif</button> <button class="btn s p" data-ff="${esc(it.id)}">Facture faite</button><br><button class="btn s" data-tc="${esc(it.id)}" style="margin-top:4px">Saisir le tarif</button> <button class="btn s" data-nf="${esc(it.id)}" style="margin-top:4px">Non facturable</button>`:`<button class="btn s" data-ro="${esc(it.id)}">Rouvrir</button>`}
     ${/^https:\/\//.test(it.url)?`<br><a class="mut" href="${esc(it.url)}" target="_blank" rel="noopener">Ouvrir dans Notion</a>`:''}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Rien dans cette catégorie.</div>');
 };
-const ivById=id=>INTERV.find(x=>x.id===id);
+const ivById=id=>INTERV.find(x=>x.id===id);let IV_AFF=[];
+// informations manquantes dans Notion pour pouvoir facturer / payer une intervention
+function manquesIv(it){const m=[];if(!it.date)m.push('date');if(!it.clients.length)m.push('client');if(!it.horaires)m.push('horaires');
+  if(it.agents==null&&!(it.nomsAgents||[]).length)m.push('agents (nombre et noms)');else if(!(it.nomsAgents||[]).length)m.push(it.agents>1?`noms des ${it.agents} agents`:"nom de l'agent");
+  if(!it.superviseur)m.push('superviseur');if(it.date&&it.date<TODAY&&!it.traite)m.push('case « Traité » à cocher');else if(it.date&&it.date<TODAY&&it.traite&&!it.direction)m.push('validation « ✅ Direction »');return m}
+function relanceIv(){const base=SEL.size?[...SEL].map(ivById).filter(Boolean):IV_AFF;const L=base.map(it=>({it,m:manquesIv(it)})).filter(x=>x.m.length).sort((a,b)=>(a.it.date||'9').localeCompare(b.it.date||'9'));
+  if(!L.length){toast(SEL.size?'Rien ne manque sur les interventions sélectionnées':'Rien ne manque sur les interventions affichées');return}
+  const ligne=x=>`- ${x.it.date?fr(x.it.date):'date non renseignée'} · ${x.it.clients.join(' / ')||'client non renseigné'} · ${x.it.presta||x.it.types.join(', ')}${x.it.superviseur?' · sup. '+x.it.superviseur:''}\n   Manque : ${x.m.join(', ')}`;
+  formEnvoi({titre:`Relance – informations manquantes (${L.length} intervention${L.length>1?'s':''})`,to:'c.mohamed@madyproclean.com',cc:'m.tounkara@madyproclean.com',
+    subject:`Interventions à facturer : informations manquantes dans Notion (${L.length})`,
+    text:`Bonjour,\n\nPour pouvoir facturer ${L.length>1?'les interventions suivantes':'l\'intervention suivante'}, il manque des informations dans Notion (base « Planning d'interventions ») :\n\n${L.map(ligne).join('\n\n')}\n\nMerci de les compléter dans Notion dès que possible.\n\n${nomSig()}`,
+    type:'relance-interventions',ref:L.map(x=>x.it.id).join(','),pdfOblig:false,pdfLabel:'Pièce jointe PDF'})}
 const ficheTxt=it=>{const h=heures(it);return `- ${it.date?fr(it.date):'date non renseignée'} · ${it.clients.join(' / ')||'client non renseigné'} · ${it.presta||it.types.join(', ')}`+
   (it.types.length&&it.presta?` (${it.types.join(', ')})`:'')+(it.lieu?` · ${it.lieu}`:'')+(it.agents!=null||(it.nomsAgents||[]).length?` · ${it.agents??it.nomsAgents.length} agent(s)${(it.nomsAgents||[]).length?' ('+it.nomsAgents.join(', ')+')':''}`:'')+(it.superviseur?` · superviseur : ${it.superviseur}`:'')+(it.horaires?` · horaires : ${it.horaires}`:'')+(h?` · ≈ ${h.t}`:'')+(it.camion?` · camion : ${it.camion}`:'')+(it.description?`\n  ${it.description.replace(/\n+/g,' ')}`:'')+(/^https:\/\//.test(it.url)?`\n  Notion : ${it.url}`:'')};
 function demandeTarif(ids){
