@@ -1370,8 +1370,32 @@ async function xlsxRelanceIv(L,titre){const col=n=>String.fromCharCode(65+n);
     ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
     ['xl/styles.xml',styles],['xl/worksheets/sheet1.xml',sheet]]);
   return b64Bytes(new Uint8Array(await blob.arrayBuffer()))}
-async function relanceIv(){const base=SEL.size?[...SEL].map(ivById).filter(Boolean):IV_AFF;const L=base.map(it=>({it,m:manquesIv(it)})).filter(x=>x.m.length).sort((a,b)=>(a.it.date||'9').localeCompare(b.it.date||'9'));
-  if(!L.length){toast(SEL.size?'Rien ne manque sur les interventions sélectionnées':'Rien ne manque sur les interventions affichées');return}
+// relance : étape 1, choisir les interventions (dates, client, superviseur, info manquante)
+const RLF={du:'',au:'',cl:'',sup:'',typ:'',off:new Set()};
+const TYPES_MF=[['date','Date',m=>m==='date'],['client','Client',m=>m==='client'],['horaires','Horaires',m=>m==='horaires'],['agents','Agents (nombre / noms)',m=>/agent/.test(m)],['superviseur','Superviseur',m=>m==='superviseur'],['traite','Case « Traité »',m=>/Traité/.test(m)],['direction','Validation direction',m=>/Direction/.test(m)]];
+function relanceIv(){if(!INTERV){toast('Liste Notion non chargée');return}
+  const base=SEL.size?[...SEL].map(ivById).filter(Boolean):IV_AFF,ds=base.map(it=>it.date).filter(Boolean).sort();
+  Object.assign(RLF,{du:IVF.d1||ds[0]||'',au:IVF.d2||ds[ds.length-1]||'',cl:IVF.cl||'',sup:IVF.sup||'',typ:'',off:new Set()});
+  // ce qui n'était ni sélectionné ni affiché part décoché
+  const vus=new Set(base.map(it=>it.id));INTERV.forEach(it=>{if(!vus.has(it.id))RLF.off.add(it.id)});rlfChoix()}
+function rlfChoix(){const tous=INTERV.filter(it=>!vide(it)&&!it.facturation&&!['facturee','non_facturable'].includes(suiviI(it.id).statut)).map(it=>({it,m:manquesIv(it)})).filter(x=>x.m.length);
+  const L=tous.filter(x=>(!RLF.du||(x.it.date&&x.it.date>=RLF.du))&&(!RLF.au||(x.it.date&&x.it.date<=RLF.au))&&(!RLF.cl||x.it.clients.includes(RLF.cl))&&(!RLF.sup||(RLF.sup==='(aucun)'?!x.it.superviseur:(x.it.superviseur||'').split(', ').includes(RLF.sup)))&&(!RLF.typ||x.m.some(TYPES_MF.find(t=>t[0]===RLF.typ)[2]))).sort((a,b)=>(a.it.date||'9').localeCompare(b.it.date||'9'));
+  const pris=L.filter(x=>!RLF.off.has(x.it.id)),opt=(arr,v)=>arr.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
+  const clients=[...new Set(tous.flatMap(x=>x.it.clients).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),sups=[...new Set(tous.flatMap(x=>(x.it.superviseur||'').split(', ')).filter(Boolean))].sort();
+  open(`<h3>Relance des informations manquantes – choisir les interventions</h3>
+   <div class="form" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:0">
+    <label>Du<input type="date" id="rfDu" value="${esc(RLF.du)}"></label><label>Au<input type="date" id="rfAu" value="${esc(RLF.au)}"></label>
+    <label>Client<select id="rfCl"><option value="">Tous</option>${opt(clients,RLF.cl)}</select></label>
+    <label>Superviseur<select id="rfSup"><option value="">Tous</option>${opt(sups,RLF.sup)}<option value="(aucun)" ${RLF.sup==='(aucun)'?'selected':''}>Sans superviseur</option></select></label>
+    <label>Il manque<select id="rfTyp"><option value="">Tout</option>${TYPES_MF.map(t=>`<option value="${t[0]}" ${RLF.typ===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></label></div>
+   <div class="tools" style="margin:10px 0 6px;align-items:center"><button type="button" class="btn s" id="rfAll">Tout cocher</button><button type="button" class="btn s" id="rfNone">Tout décocher</button><span class="mut">${pris.length} cochée(s) sur ${L.length} affichée(s) · interventions à facturer (case 🔁 Facturation non cochée)</span></div>
+   <div style="max-height:46vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px">${L.length?`<table class="stack" style="margin:0"><thead><tr><th></th><th>Date</th><th>Client / prestation</th><th>Superviseur</th><th>Il manque</th></tr></thead><tbody>${L.map(x=>`<tr><td><input type="checkbox" data-rf="${esc(x.it.id)}" ${RLF.off.has(x.it.id)?'':'checked'} style="min-height:auto" aria-label="Inclure"></td><td>${x.it.date?fr(x.it.date):'<span class="mut">sans date</span>'}</td><td><b>${esc(x.it.clients.join(' / ')||'Client non renseigné')}</b><br><span class="mut">${esc(x.it.presta||x.it.types.join(', '))}</span></td><td>${esc(x.it.superviseur||'–')}</td><td style="color:var(--coral);font-weight:600">${esc(x.m.join(', '))}</td></tr>`).join('')}</tbody></table>`:'<p class="mut" style="padding:10px">Aucune intervention avec des informations manquantes pour ces critères.</p>'}</div>
+   <div class="tools" style="margin-top:12px"><button class="btn p" id="rfNext" ${pris.length?'':'disabled'}>Rédiger la relance (${pris.length})</button><button class="btn" data-close>Annuler</button></div>`);
+  const set=(id,k)=>{$(id).onchange=e=>{RLF[k]=e.target.value;rlfChoix()}};set('#rfDu','du');set('#rfAu','au');set('#rfCl','cl');set('#rfSup','sup');set('#rfTyp','typ');
+  box.querySelectorAll('[data-rf]').forEach(c=>c.onchange=()=>{c.checked?RLF.off.delete(c.dataset.rf):RLF.off.add(c.dataset.rf);rlfChoix()});
+  $('#rfAll').onclick=()=>{L.forEach(x=>RLF.off.delete(x.it.id));rlfChoix()};$('#rfNone').onclick=()=>{L.forEach(x=>RLF.off.add(x.it.id));rlfChoix()};
+  $('#rfNext').onclick=()=>relanceIvEnvoi(pris)}
+async function relanceIvEnvoi(L){
   const ligne=x=>`- ${x.it.date?fr(x.it.date):'date non renseignée'} · ${x.it.clients.join(' / ')||'client non renseigné'} · ${x.it.presta||x.it.types.join(', ')}${x.it.superviseur?' · sup. '+x.it.superviseur:''}\n   Manque : ${x.m.join(', ')}`;
   const ds=L.map(x=>x.it.date).filter(Boolean).sort(),per=ds.length?(ds[0]===ds[ds.length-1]?fr(ds[0]):`${fr(ds[0])} au ${fr(ds[ds.length-1])}`):'',suf=per.replace(/\//g,'-');
   const titre=`Interventions à facturer – informations manquantes${per?' – '+per:''}`;
