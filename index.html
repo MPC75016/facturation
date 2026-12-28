@@ -1125,6 +1125,22 @@ function glCompte(M,ck){const all=M.filter(m=>m.ck===ck).sort((a,b)=>a.date<b.da
   const ant=GL.ant?r2(avant.reduce((a,m)=>a+m.deb-m.cred,0)):0;let sol=ant;
   const lignes=L.map(m=>{sol=r2(sol+m.deb-m.cred);return{...m,sol}});
   return{ant,lignes,deb:r2(L.reduce((a,m)=>a+m.deb,0)),cred:r2(L.reduce((a,m)=>a+m.cred,0)),sol,premier:all[0]?.date||''}}
+// Récapitulatif d'un compte : solde antérieur + mouvements de la période = solde final
+function glRecap(c){const y=GL.du.slice(0,4),an=GL.du.endsWith('-01-01')&&GL.au.slice(0,4)===y;
+  const per=an?' '+y:' du '+fr(GL.du)+' au '+fr(GL.au);
+  const antD=c.ant>0?c.ant:0,antC=c.ant<0?-c.ant:0;
+  const L=[];if(GL.ant)L.push({l:'Solde antérieur au '+fr(GL.du),d:antD||null,c:antC||null});
+  L.push({l:'Total factures'+per,d:c.deb,c:null},{l:'Total règlements et avoirs'+per,d:null,c:c.cred});
+  return{L,tot:{l:'Totaux cumulés',d:r2(c.deb+antD),c:r2(c.cred+antC)}}}
+const glStatut=v=>Math.abs(v)<0.005?{t:'Solde nul',x:'le compte est soldé'}:v>0?{t:'Solde débiteur',x:'montant restant dû par le client'}:{t:'Solde créditeur',x:'excédent ou avoir en faveur du client'};
+const glFinTxt=v=>{const st=glStatut(v);return eur(Math.abs(v))+' – '+(Math.abs(v)<0.005?'Soldé':st.t)};
+const GL_FOOT='Le solde final tient compte du solde antérieur ainsi que de l\'ensemble des factures, règlements et avoirs enregistrés sur la période.';
+function glRecapHtml(c,print){const R=glRecap(c),st=glStatut(c.sol),m=v=>v==null?'—':eur(v);
+  return `<h3 style="margin:${print?'6mm 0 2mm;font-size:12pt;color:#00463c':'16px 0 6px'}">Récapitulatif du compte</h3>
+  <table class="glr" style="${print?'':'max-width:560px'}"><thead><tr><th>Désignation</th><th class="n">Débit</th><th class="n">Crédit</th></tr></thead><tbody>
+  ${R.L.map(x=>`<tr><td>${esc(x.l)}</td><td class="n">${m(x.d)}</td><td class="n">${m(x.c)}</td></tr>`).join('')}
+  <tr class="st" style="font-weight:700"><td>${R.tot.l}</td><td class="n">${eur(R.tot.d)}</td><td class="n">${eur(R.tot.c)}</td></tr></tbody></table>
+  <p style="margin:${print?'4mm 0 0;font-size:12pt':'10px 0 0'}"><b>Solde au ${fr(GL.au)} : ${esc(glFinTxt(c.sol))}</b><br><span style="color:#555">${st.t} : ${st.x}.</span></p>`}
 const glSolTxt=v=>Math.abs(v)<0.005?'Soldé':v>0?eur(v)+' dû par le client':eur(-v)+' en faveur du client';
 V.grandlivre=()=>{const couv={f:Object.keys(S.cam).filter(k=>(S.cam[k].lignes||[]).length).sort()[0]||'',r:(S.regl||[]).map(r=>String(r.date||'').slice(0,10)).filter(Boolean).sort()[0]||''};const{M,noms}=glMouv(),cks=[...new Set(M.map(m=>m.ck))].sort((a,b)=>glNom(noms,a).localeCompare(glNom(noms,b)));
   const sel=[...GL.cl].filter(ck=>noms.has(ck));
@@ -1133,8 +1149,8 @@ V.grandlivre=()=>{const couv={f:Object.keys(S.cam).filter(k=>(S.cam[k].lignes||[
     <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>
     ${GL.ant?`<tr><td>${fr(GL.du)}</td><td></td><td><i>Solde antérieur au ${fr(GL.du)}</i></td><td class="n">${c.ant>0?eur(c.ant):''}</td><td class="n">${c.ant<0?eur(-c.ant):''}</td><td class="n">${eur(c.ant)}</td></tr>`:''}
     ${c.lignes.map(m=>`<tr><td>${fr(m.date)}</td><td>${esc(m.pc)}</td><td>${esc(m.lib)}</td><td class="n">${m.deb?eur(m.deb):''}</td><td class="n">${m.cred?eur(m.cred):''}</td><td class="n">${eur(m.sol)}</td></tr>`).join('')||`<tr><td colspan="6" class="mut">Aucun mouvement sur la période.</td></tr>`}
-    <tr style="font-weight:700"><td colspan="3">Total de la période</td><td class="n">${eur(c.deb)}</td><td class="n">${eur(c.cred)}</td><td class="n">${eur(c.sol)}</td></tr></tbody></table></div>
-    <p style="margin:8px 0 0"><b>Solde au ${fr(GL.au)} : ${esc(glSolTxt(c.sol))}</b>${c.premier&&c.premier>GL.du&&GL.ant?'':''}</p></div>`;
+    </tbody></table></div>
+    ${glRecapHtml(c,false)}</div>`;
   return `<div class="card"><h2>Grand livre client</h2><p class="mut" style="margin-top:0">Pour répondre à un client qui demande son grand livre : choisissez le ou les clients et la période, puis imprimez-le en PDF, exportez-le en Excel ou envoyez-le.</p>
    <div class="tools" style="flex-wrap:wrap;gap:8px;align-items:end">
     <label>Client <input id="glCl" list="glList" placeholder="Nom ou code client" style="min-width:260px"></label><datalist id="glList">${cks.filter(ck=>!GL.cl.has(ck)).map(ck=>`<option value="${esc(glNom(noms,ck))}">`).join('')}</datalist>
@@ -1157,15 +1173,22 @@ function glPrint(cks){const{M,noms}=glMouv(),list=(cks||[...GL.cl]).filter(ck=>n
    <table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>
    ${GL.ant?`<tr><td>${fr(GL.du)}</td><td></td><td>Solde antérieur</td><td class="n">${c.ant>0?eur(c.ant):''}</td><td class="n">${c.ant<0?eur(-c.ant):''}</td><td class="n">${eur(c.ant)}</td></tr>`:''}
    ${c.lignes.map(m=>`<tr><td>${fr(m.date)}</td><td>${esc(m.pc)}</td><td>${esc(m.lib)}</td><td class="n">${m.deb?eur(m.deb):''}</td><td class="n">${m.cred?eur(m.cred):''}</td><td class="n">${eur(m.sol)}</td></tr>`).join('')||'<tr><td colspan="6">Aucun mouvement sur la période.</td></tr>'}
-   <tr class="st"><td colspan="3">Total de la période</td><td class="n">${eur(c.deb)}</td><td class="n">${eur(c.cred)}</td><td class="n">${eur(c.sol)}</td></tr></tbody></table>
-   <div class="tot" style="margin-top:5mm"><div><b>${esc(glSolTxt(c.sol))}</b>solde au ${fr(GL.au)}</div></div>
-   <p class="foot">Débit : factures TTC · Crédit : avoirs et règlements reçus. Pour toute question : ${esc(FROM)}</p></td></tr></tbody></table></section>`}).join('');
+   </tbody></table>
+   <div style="break-inside:avoid">${glRecapHtml(c,true)}</div>
+   <p class="foot">${GL_FOOT}<br>Débit : factures TTC · Crédit : avoirs et règlements reçus. Pour toute question : ${esc(FROM)}</p></td></tr></tbody></table></section>`}).join('');
   setTimeout(()=>{try{window.print()}catch(_){toast('Impression impossible dans ce navigateur')}},150)}
 function glXls(){const{M,noms}=glMouv(),rows=[];
   for(const ck of GL.cl){if(!noms.has(ck))continue;const c=glCompte(M,ck),n=glNom(noms,ck);
     if(GL.ant)rows.push([['s',n],['d',GL.du],['s',''],['s','Solde antérieur'],['e',c.ant>0?c.ant:''],['e',c.ant<0?-c.ant:''],['e',c.ant]]);
-    c.lignes.forEach(m=>rows.push([['s',n],['d',m.date],['s',m.pc],['s',m.lib],['e',m.deb||''],['e',m.cred||''],['e',m.sol]]))}
-  xlsxSimple(['Client','Date','Pièce','Libellé','Débit','Crédit','Solde'],rows,[34,12,22,40,14,14,14],`Grand livre ${fr(GL.du).replace(/\//g,'-')} au ${fr(GL.au).replace(/\//g,'-')}.xlsx`,[4,5])}
+    c.lignes.forEach(m=>rows.push([['s',n],['d',m.date],['s',m.pc],['s',m.lib],['e',m.deb||''],['e',m.cred||''],['e',m.sol]]));
+    // récapitulatif du compte (le solde antérieur n'est compté qu'une fois)
+    const R=glRecap(c);rows.push([['s',''],['s',''],['s',''],['s',''],['s',''],['s',''],['s','']]);
+    rows.push([['s',n],['s',''],['s',''],['s','RÉCAPITULATIF DU COMPTE'],['s',''],['s',''],['s','']]);
+    R.L.concat([R.tot]).forEach(x=>rows.push([['s',n],['s',''],['s',''],['s',x.l],['e',x.d==null?'':x.d],['e',x.c==null?'':x.c],['s','']]));
+    rows.push([['s',n],['d',GL.au],['s',''],['s','Solde au '+fr(GL.au)+' – '+glStatut(c.sol).t],['s',''],['s',''],['e',c.sol]]);
+    rows.push([['s',''],['s',''],['s',''],['s',''],['s',''],['s',''],['s','']])}
+  rows.push([['s',''],['s',''],['s',''],['s',GL_FOOT],['s',''],['s',''],['s','']]);
+  xlsxSimple(['Client','Date','Pièce','Libellé','Débit','Crédit','Solde'],rows,[34,12,22,40,14,14,14],`Grand livre ${fr(GL.du).replace(/\//g,'-')} au ${fr(GL.au).replace(/\//g,'-')}.xlsx`)}
 function glEnvoi(ck){const{M,noms}=glMouv(),x=noms.get(ck);if(!x)return;const c=glCompte(M,ck),nom=glNom(noms,ck),cli=clientDe(x.n,x.code);
   formEnvoi({titre:'Envoyer le grand livre – '+nom,clientNom:cli?.nom||x.n,to:cli?.email||'',subject:`Grand livre MADY PROCLEAN – ${x.n} – du ${fr(GL.du)} au ${fr(GL.au)}`,
     text:`Bonjour,\n\nComme demandé, veuillez trouver ci-joint votre grand livre client pour la période du ${fr(GL.du)} au ${fr(GL.au)}.\n\nSolde au ${fr(GL.au)} : ${glSolTxt(c.sol)}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n\n${S.params.signature}`,
