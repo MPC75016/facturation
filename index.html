@@ -742,7 +742,7 @@ function datesAvis(T){const out=[],n=norm(T);const ok=(y,m,d)=>{y=+y;if(y<100)y+
   for(const m of n.matchAll(/(?<!\d)(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})(?!\d)/g)){const d=ok(m[3],+m[2],+m[1]);if(d)out.push({d,i:m.index})}
   for(const m of n.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)){const d=ok(m[1],+m[2],+m[3]);if(d)out.push({d,i:m.index})}
   for(const m of n.matchAll(/(?<!\d)(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})/g)){const d=ok(m[3],MOISFR[m[2]],+m[1]);if(d)out.push({d,i:m.index})}
-  out.forEach(o=>{const av=n.slice(Math.max(0,o.i-70),o.i);o.kw=/(reglement|paiement|virement|valeur|execution|echeance|prevu|versement|payment|value date|transfer)[^\n]{0,60}$/.test(av)&&!/(facture|invoice)\s*(du|date)?[^\n]{0,12}$/.test(av)});
+  out.forEach(o=>{const av=n.slice(Math.max(0,o.i-70),o.i);o.kw=/(reglement|paiement|virement|valeur|execution|echeance|prevu|versement|payment|value date|transfer)[^\n]{0,60}(\n[^\n]{0,40})?$/.test(av)&&!/(facture|invoice)\s*(du|date)?[^\n]{0,12}$/.test(av)});
   return out}
 function lireAvis(T){
   T=String(T||'').replace(/\r/g,'');const U=T.toUpperCase();
@@ -753,7 +753,8 @@ function lireAvis(T){
   const motif=k=>[...k].map(c=>c.replace(/[^A-Z0-9]/g,'')).join('[\\s\\-_.\\/]?');
   for(const f of ouvertes){const k=String(f.num).toUpperCase().replace(/[^A-Z0-9]/g,'');if(k.length<5)continue;
     let ok=new RegExp('(?<![A-Z0-9])'+motif(k)+'(?!\\d)').test(U),par='numéro';
-    if(!ok){const dg=k.replace(/^[A-Z]+/,'');if(dg.length>=8){ok=new RegExp('(?<![\\d])'+motif(dg)+'(?!\\d)').test(U);par='numéro sans préfixe'}}
+    // sans préfixe : seulement si les chiffres ne sont pas collés à des lettres (FF2026110012 n'est pas FI2026110012)
+    if(!ok){const dg=k.replace(/^[A-Z]+/,'');if(dg.length>=8){ok=new RegExp('(?<!(?:F[FIPA]|AV)[\\s\\-_.\\/]?)(?<![A-Z0-9])'+motif(dg)+'(?!\\d)').test(U);par='numéro sans préfixe'}}
     if(!ok)continue;
     // montant écrit sur la même ligne que le n°
     const ligne=T.split('\n').find(l=>l.toUpperCase().replace(/[\s\-_.\/]/g,'').includes(k.replace(/^[A-Z]+/,'')))||'';
@@ -761,7 +762,15 @@ function lireAvis(T){
     trouv.push({f,par,lu,on:true})}
   const ds=datesAvis(T),kw=ds.filter(d=>d.kw);
   const date=(kw.length?kw:ds).map(d=>d.d).sort().pop()||'';
-  const tot=(()=>{const m=norm(T).match(/(montant|total)[^\n\d]{0,40}([\d .\u00a0\u202f]+,\d{2}|\d+\.\d{2})/);return m?num(m[2].replace(/\.(?=\d{2}$)/,',')):null})();
+  // montant total : ligne « Total … » (sinon « Montant total / du virement »), montant au format 9.900,00 ou 9 900,00
+  const tot=(()=>{const ls=norm(T).split('\n');const l=ls.filter(x=>/\btotal\b/.test(x)).pop()||ls.filter(x=>/montant (total|du virement|vire|regle)/.test(x)).pop();
+    if(!l)return null;const ms=amounts(l.slice(l.search(/total|montant/)));return ms.length?ms[ms.length-1]:null})();
+  // une facture trouvée sans préfixe est ignorée si une autre a exactement le même n° complet dans l'avis
+  for(let i=trouv.length-1;i>=0;i--){const x=trouv[i];if(x.par!=='numéro')if(trouv.some(y=>y!==x&&y.par==='numéro'&&String(y.f.num).replace(/^[A-Z]+/i,'')===String(x.f.num).replace(/^[A-Z]+/i,'')))trouv.splice(i,1)}
+  // même n° sans préfixe pour deux factures (FF… et FI…) : à confirmer, décochées
+  trouv.forEach(x=>{if(x.par!=='numéro'&&trouv.some(y=>y!==x&&y.par!=='numéro'&&String(y.f.num).replace(/^[A-Z]+/i,'')===String(x.f.num).replace(/^[A-Z]+/i,''))){x.on=false;x.par='numéro sans préfixe, ambigu : à confirmer'}});
+  // parmi les ambiguës, on coche celle dont le montant correspond
+  trouv.filter(x=>/ambigu/.test(x.par)&&x.lu!=null&&Math.abs(x.lu-reste(x.f))<0.01).forEach(x=>{x.on=true;x.par='numéro sans préfixe (montant identique)'});
   return{trouv,date,dateSure:kw.length>0,tot}}
 function avisVirement(){AVIS=null;open(`<h3>Avis de virement</h3>
   <p class="mut" style="font-size:14px">Ajoutez l'avis reçu du client (PDF, ou le texte de son e-mail). L'appli retrouve les factures citées et met leur date prévisionnelle de règlement à la date annoncée. Vous vérifiez avant d'enregistrer.</p>
@@ -780,7 +789,7 @@ function afficherAvis(T,src){
    <label>Date de règlement annoncée <input type="date" id="avD" value="${esc(A.date)}"></label>
    <p class="mut" style="font-size:13px;margin:4px 0 10px">${A.date?(A.dateSure?'Date lue dans l\'avis (virement / règlement / valeur) : vérifiez.':'Pas de libellé clair : c\'est la date la plus récente de l\'avis. Vérifiez.'):'Aucune date trouvée : indiquez-la.'}</p>
    ${A.trouv.length?`<div class="scroll"><table><thead><tr><th></th><th>N°</th><th>Client</th><th class="n">Reste dû</th><th class="n">Montant dans l'avis</th><th>Date prévue actuelle</th></tr></thead><tbody>
-   ${A.trouv.map((x,i)=>`<tr><td><input type="checkbox" data-avi="${i}" checked style="min-height:auto"></td><td><b>${esc(x.f.num)}</b>${x.par!=='numéro'?`<br><span class="mut" style="font-size:12px">${esc(x.par)}</span>`:''}</td><td>${esc(client(x.f.clientId).nom)}</td><td class="n">${eur(reste(x.f))}</td>
+   ${A.trouv.map((x,i)=>`<tr><td><input type="checkbox" data-avi="${i}" ${x.on?"checked":""} style="min-height:auto"></td><td><b>${esc(x.f.num)}</b>${x.par!=='numéro'?`<br><span class="mut" style="font-size:12px">${esc(x.par)}</span>`:''}</td><td>${esc(client(x.f.clientId).nom)}</td><td class="n">${eur(reste(x.f))}</td>
      <td class="n">${x.lu==null?'<span class="mut">–</span>':`<span style="color:${Math.abs(x.lu-reste(x.f))<0.01?'var(--ok)':'var(--coral)'}">${eur(x.lu)}</span>`}</td><td>${fr(x.f.prevu||prevu(x.f))} <span class="mut" style="font-size:12px">${esc(origine(x.f))}</span></td></tr>`).join('')}</tbody></table></div>
    <p class="mut" style="font-size:13px">${A.trouv.length} facture(s) · reste dû ${eur(somme)}${A.tot!=null?` · montant de l'avis : <b style="color:${Math.abs(A.tot-somme)<0.01?'var(--ok)':'var(--coral)'}">${eur(A.tot)}</b>${Math.abs(A.tot-somme)<0.01?'':' (différent : vérifiez s\'il manque une facture ou s\'il s\'agit d\'un règlement partiel)'}`:''}</p>
    <div class="tools"><button class="btn p" id="avOk">Mettre à jour les dates prévisionnelles</button></div>`
