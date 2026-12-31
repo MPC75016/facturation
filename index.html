@@ -355,7 +355,7 @@ V.factures=()=>{
   return `<div class="tools"><input id="q" type="search" placeholder="Rechercher n°, client, n° client, groupe, observation" value="${esc(filt.q)}" style="min-width:260px">
    ${fSel('st','',[['ouvertes','Non soldées'],['','Toutes'],['En retard','En retard'],['À venir','À venir'],['Partielle','Partielles'],['Bloquée','Bloquées'],['Promesse','Promesses'],['Payée','Payées']]).replace(/<\/?label>/g,'')}
    <label class="mut" style="display:flex;gap:6px;align-items:center">Date prévue le <input type="date" id="pjour" value="${filt.pd1&&filt.pd1===filt.pd2?esc(filt.pd1):''}"></label>
-   <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="xlsListe">Excel de cette liste</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier « Factures en attente »</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button></div>
+   <button class="btn p" id="addF">Nouvelle facture</button><button class="btn" id="xlsListe">Excel de cette liste</button><button class="btn" id="pdfFact">PDF de cette liste</button><button class="btn" id="xlsEA">Fichier « Factures en attente »</button><button class="btn" id="avisV">Avis de virement reçu</button><button class="btn" id="pdfPrev">PDF des règlements prévus</button></div>
 ${(()=>{const sel=S.factures.filter(f=>FSEL.has(f.id)),T=sel.length?sel:L,per=filt.pd1&&filt.pd1===filt.pd2?'prévus le '+fr(filt.pd1):filt.pd1||filt.pd2?'prévus '+(filt.pd1?'du '+fr(filt.pd1)+' ':'')+(filt.pd2?'au '+fr(filt.pd2):''):'';
    return `<div class="card" style="display:flex;flex-wrap:wrap;gap:24px;align-items:baseline;background:var(--panel)"><div><div class="mut" style="font-size:13px">${sel.length?'Sélection':'Liste affichée'}${per?' · encaissements '+esc(per):''}</div><b style="font:700 clamp(24px,3vw,34px) 'Inter Tight',sans-serif;color:var(--ink)">${eur(somme(T))}</b></div>
     <div><div class="mut" style="font-size:13px">Factures</div><b style="font-size:20px">${T.length}</b></div><div><div class="mut" style="font-size:13px">Clients</div><b style="font-size:20px">${new Set(T.map(f=>f.clientId)).size}</b></div>
@@ -725,6 +725,72 @@ function fichierEnAttente(){
   const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr filterMode="false"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15.6"/><cols>${widths.map((w,j)=>`<col min="${j+1}" max="${j+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><autoFilter ref="A1:H${last}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
   dlXlsx(sheet,last,'H',`Factures en attente de règlement au ${fr(TODAY).replace(/\//g,'.').replace(/\.(\d{2})(\d{2})$/,'.$2')}.xlsx`);
   journal('fichier en attente créé',{factures:L.length,total:totG});toast(`Fichier créé : ${L.length} lignes, ${eur(totG)}`)}
+/* ---------- Avis de virement : le client annonce un règlement → dates prévisionnelles mises à jour ---------- */
+let AVIS=null;
+const chargerJs=u=>new Promise((ok,ko)=>{if([...document.scripts].some(s=>s.src===u))return ok();const x=document.createElement('script');x.src=u;x.onload=ok;x.onerror=()=>ko(new Error('Module de lecture PDF indisponible (connexion ?)'));document.head.appendChild(x)});
+async function texteDuPdf(file){
+  const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await chargerJs(B+'pdf.min.js');
+  const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';
+  const pdf=await L.getDocument({data:await file.arrayBuffer()}).promise;let out='';
+  for(let p=1;p<=Math.min(pdf.numPages,30);p++){const tc=await(await pdf.getPage(p)).getTextContent();
+    // reconstitue les lignes d'après la position verticale
+    const lignes=new Map();tc.items.forEach(it=>{const y=Math.round(it.transform[5]/3);(lignes.get(y)||lignes.set(y,[]).get(y)).push(it)});
+    out+=[...lignes.entries()].sort((a,b)=>b[0]-a[0]).map(([,its])=>its.sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')).join('\n')+'\n'}
+  return out}
+const MOISFR={janvier:1,fevrier:2,mars:3,avril:4,mai:5,juin:6,juillet:7,aout:8,septembre:9,octobre:10,novembre:11,decembre:12};
+function datesAvis(T){const out=[],n=norm(T);const ok=(y,m,d)=>{y=+y;if(y<100)y+=2000;const x=new Date(y,m-1,d,12);return x.getMonth()===m-1&&x.getDate()===+d&&y>2020&&y<2100?iso(x):''};
+  for(const m of n.matchAll(/(?<!\d)(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})(?!\d)/g)){const d=ok(m[3],+m[2],+m[1]);if(d)out.push({d,i:m.index})}
+  for(const m of n.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)){const d=ok(m[1],+m[2],+m[3]);if(d)out.push({d,i:m.index})}
+  for(const m of n.matchAll(/(?<!\d)(\d{1,2})(?:er)?\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(\d{4})/g)){const d=ok(m[3],MOISFR[m[2]],+m[1]);if(d)out.push({d,i:m.index})}
+  out.forEach(o=>{const av=n.slice(Math.max(0,o.i-70),o.i);o.kw=/(reglement|paiement|virement|valeur|execution|echeance|prevu|versement|payment|value date|transfer)[^\n]{0,60}$/.test(av)&&!/(facture|invoice)\s*(du|date)?[^\n]{0,12}$/.test(av)});
+  return out}
+function lireAvis(T){
+  T=String(T||'').replace(/\r/g,'');const U=T.toUpperCase();
+  const amounts=s=>[...String(s).matchAll(/(?<![\d,.])\d{1,3}(?:[ .\u00a0\u202f]\d{3})*,\d{2}(?!\d)|(?<![\d,.])\d+\.\d{2}(?!\d)/g)].map(m=>num(m[0].replace(/\.(?=\d{2}$)/,',')));
+  const ouvertes=S.factures.filter(f=>!f.promesse&&f.num&&reste(f)>0.009);
+  const trouv=[];
+  // n° cherché avec ou sans espaces / tirets / points entre les caractères (« FF 2026 12 0015 »)
+  const motif=k=>[...k].map(c=>c.replace(/[^A-Z0-9]/g,'')).join('[\\s\\-_.\\/]?');
+  for(const f of ouvertes){const k=String(f.num).toUpperCase().replace(/[^A-Z0-9]/g,'');if(k.length<5)continue;
+    let ok=new RegExp('(?<![A-Z0-9])'+motif(k)+'(?!\\d)').test(U),par='numéro';
+    if(!ok){const dg=k.replace(/^[A-Z]+/,'');if(dg.length>=8){ok=new RegExp('(?<![\\d])'+motif(dg)+'(?!\\d)').test(U);par='numéro sans préfixe'}}
+    if(!ok)continue;
+    // montant écrit sur la même ligne que le n°
+    const ligne=T.split('\n').find(l=>l.toUpperCase().replace(/[\s\-_.\/]/g,'').includes(k.replace(/^[A-Z]+/,'')))||'';
+    const ms=amounts(ligne);const lu=ms.find(a=>Math.abs(a-reste(f))<0.01||Math.abs(a-num(f.ttc))<0.01)??(ms.length?ms[ms.length-1]:null);
+    trouv.push({f,par,lu,on:true})}
+  const ds=datesAvis(T),kw=ds.filter(d=>d.kw);
+  const date=(kw.length?kw:ds).map(d=>d.d).sort().pop()||'';
+  const tot=(()=>{const m=norm(T).match(/(montant|total)[^\n\d]{0,40}([\d .\u00a0\u202f]+,\d{2}|\d+\.\d{2})/);return m?num(m[2].replace(/\.(?=\d{2}$)/,',')):null})();
+  return{trouv,date,dateSure:kw.length>0,tot}}
+function avisVirement(){AVIS=null;open(`<h3>Avis de virement</h3>
+  <p class="mut" style="font-size:14px">Ajoutez l'avis reçu du client (PDF, ou le texte de son e-mail). L'appli retrouve les factures citées et met leur date prévisionnelle de règlement à la date annoncée. Vous vérifiez avant d'enregistrer.</p>
+  <div class="tools"><input type="file" id="avF" accept=".pdf,.txt,.eml,.html,.htm,.csv" multiple></div>
+  <details ${''}><summary class="mut">Ou coller le texte de l'avis (e-mail, relevé…)</summary><textarea id="avT" placeholder="Collez ici le texte de l'avis de virement"></textarea><div class="tools" style="margin-top:8px"><button class="btn" id="avLire">Lire le texte collé</button></div></details>
+  <div id="avRes"></div><div class="tools" style="margin-top:14px"><button type="button" class="btn" data-close>Fermer</button></div>`);
+  $('#avF').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;$('#avRes').innerHTML='<p class="mut">Lecture…</p>';
+    try{let t='';for(const f of fs){if(/\.pdf$/i.test(f.name)||f.type==='application/pdf')t+=await texteDuPdf(f)+'\n';else{let s=await f.text();if(/\.(html?|eml)$/i.test(f.name))s=s.replace(/=\r?\n/g,'').replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi,'\n').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ');t+=s+'\n'}}
+      afficherAvis(t,fs.map(f=>f.name).join(', '))}catch(er){$('#avRes').innerHTML=`<p style="color:var(--coral)">${esc(er.message||String(er))}</p>`}};
+  $('#avLire').onclick=()=>afficherAvis($('#avT').value,'texte collé')}
+function afficherAvis(T,src){
+  if(!String(T).trim()){$('#avRes').innerHTML='<p style="color:var(--coral)">Aucun texte lisible dans ce fichier (scan ou photo ?). Collez plutôt le texte de l\'avis.</p>';return}
+  AVIS={...lireAvis(T),src};const A=AVIS;
+  const somme=A.trouv.reduce((a,x)=>a+reste(x.f),0);
+  $('#avRes').innerHTML=`<div class="card" style="margin-top:12px">
+   <label>Date de règlement annoncée <input type="date" id="avD" value="${esc(A.date)}"></label>
+   <p class="mut" style="font-size:13px;margin:4px 0 10px">${A.date?(A.dateSure?'Date lue dans l\'avis (virement / règlement / valeur) : vérifiez.':'Pas de libellé clair : c\'est la date la plus récente de l\'avis. Vérifiez.'):'Aucune date trouvée : indiquez-la.'}</p>
+   ${A.trouv.length?`<div class="scroll"><table><thead><tr><th></th><th>N°</th><th>Client</th><th class="n">Reste dû</th><th class="n">Montant dans l'avis</th><th>Date prévue actuelle</th></tr></thead><tbody>
+   ${A.trouv.map((x,i)=>`<tr><td><input type="checkbox" data-avi="${i}" checked style="min-height:auto"></td><td><b>${esc(x.f.num)}</b>${x.par!=='numéro'?`<br><span class="mut" style="font-size:12px">${esc(x.par)}</span>`:''}</td><td>${esc(client(x.f.clientId).nom)}</td><td class="n">${eur(reste(x.f))}</td>
+     <td class="n">${x.lu==null?'<span class="mut">–</span>':`<span style="color:${Math.abs(x.lu-reste(x.f))<0.01?'var(--ok)':'var(--coral)'}">${eur(x.lu)}</span>`}</td><td>${fr(x.f.prevu||prevu(x.f))} <span class="mut" style="font-size:12px">${esc(origine(x.f))}</span></td></tr>`).join('')}</tbody></table></div>
+   <p class="mut" style="font-size:13px">${A.trouv.length} facture(s) · reste dû ${eur(somme)}${A.tot!=null?` · montant de l'avis : <b style="color:${Math.abs(A.tot-somme)<0.01?'var(--ok)':'var(--coral)'}">${eur(A.tot)}</b>${Math.abs(A.tot-somme)<0.01?'':' (différent : vérifiez s\'il manque une facture ou s\'il s\'agit d\'un règlement partiel)'}`:''}</p>
+   <div class="tools"><button class="btn p" id="avOk">Mettre à jour les dates prévisionnelles</button></div>`
+   :`<p style="color:var(--coral)">Aucune facture non soldée de l'appli n'est citée dans cet avis (${esc(src)}).</p><p class="mut" style="font-size:13px">Vérifiez que les factures ont bien été importées depuis EBP, ou saisissez la date directement dans la liste.</p>`}</div>`;
+  document.querySelectorAll('[data-avi]').forEach(c=>c.onchange=()=>{A.trouv[+c.dataset.avi].on=c.checked});
+  const b=$('#avOk');if(b)b.onclick=()=>{const d=$('#avD').value;if(!d)return toast('Indiquez la date de règlement annoncée');
+    const L=A.trouv.filter(x=>x.on);if(!L.length)return toast('Aucune facture cochée');
+    const note=`Avis de virement reçu le ${fr(TODAY)} : règlement annoncé le ${fr(d)}`;
+    L.forEach(({f})=>{f.prevu=d;f.obs=[String(f.obs||'').replace(/\s*(·\s*)?Avis de virement reçu le [^·]*/g,'').trim(),note].filter(Boolean).join(' · ');(f.avis=f.avis||[]).push({le:TODAY,date:d,src:A.src})});
+    save();close();render();toast(`${L.length} date(s) prévisionnelle(s) mise(s) au ${fr(d)}`)}}
 function formPdf(){
   open(`<h3>PDF des règlements prévus</h3><form class="form" id="fpdf">
    <div class="two"><label>Du<input type="date" name="du" required value="${TODAY}"></label><label>Au<input type="date" name="au" required value="${addDays(TODAY,30)}"></label></div>
@@ -1227,7 +1293,7 @@ $('#main').addEventListener('click',e=>{const t=e.target.closest('button');if(!t
   else if(d.dt)demandeTarif([d.dt]);else if(d.ff)factureFaite(d.ff);else if(d.tc)saisirTarif(d.tc);else if(d.nf)nonFacturable(d.nf);else if(d.ro)rouvrir(d.ro);
   else if(t.id==='ivLoad')loadInterv();else if(t.id==='dtGroup')demandeTarif([...SEL]);
   else if(t.id==='addFo')formForfait();else if(t.id==='colleEBP')pointerEBP();else if(t.id==='seedFo')ask('Ajouter au suivi les clients de votre fichier (15, 25 et 1er du mois) avec leur n° client EBP ? Les forfaits déjà créés seront complétés, pas dupliqués.',preremplir);else if(t.id==='xlsFo')xlsSuivi();else if(t.id==='archFo'){let n=0;S.forfaits.forEach(fo=>{if(!fo.campagne&&fo.actif!==false){fo.actif=false;fo.info=(fo.info?fo.info+' · ':'')+'ancien forfait remplacé par le suivi par campagne';n++}});save();render();toast(n+' ancien(s) forfait(s) archivé(s)')}else if(t.id==='cfReset'){CF={q:'',camp:'',st:'',g:''};render()}else if(d.horsdel!==undefined){const H=S.fmois['hors:'+FM];H.lignes.splice(+d.horsdel,1);S.fmois['hors:'+FM]={...H};save();render()}else if(d.horsadd!==undefined){const h=S.fmois['hors:'+FM].lignes[+d.horsadd],dd=+String(h.date||'').slice(8,10);formForfait(null,{client:h.nom,designation:'',code:h.code,ht:num(h.ht),campagne:dd>=27||dd<=3?'1':dd>=20?'25':'15',_hors:+d.horsadd})}else if(d.editfo)formForfait(S.forfaits.find(f=>f.id===d.editfo));else if(t.id==='sugFo')creerSuggestions();
-  else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
+  else if(t.id==='avisV')avisVirement();else if(t.id==='expF')exporter();else if(t.id==='pdfPrev')formPdf();else if(d.sendf)envoyerFacture(S.factures.find(f=>f.id===d.sendf));else if(d.sendfo)envoyerForfait(S.forfaits.find(f=>f.id===d.sendfo));else if(t.id==='pdfFact')pdfFactures();else if(t.id==='xlsEA')fichierEnAttente();
   else if(d.jour){filt={...FILT0,st:''};if(d.jour==='retard'){filt.st='En retard'}else{filt.pd1=filt.pd2=d.jour;filt.st='ouvertes'}FOPEN=false;location.hash='#factures'}else if(t.id==='ivReset'){IVF={...IVF0,q:IVF.q};render()}else if(t.id==='sendSel')envoiSelection('envoi');else if(t.id==='relSel')envoiSelection('relance');else if(t.id==='selNone'){FSEL.clear();render()}else if(t.id==='xlsListe')xlsxListe();else if(t.id==='fReset'){filt={...FILT0,q:filt.q,st:filt.st};render()}else if(t.id==='pdfIv')pdfInterv();else if(t.id==='xlsIv')xlsInterv();else if(t.id==='pdfFo')pdfForfaits();else if(t.id==='pdfRel')pdfRelances();
   else if(t.id==='caXls')caXls();else if(t.id==='caAvMode'){S.params.caAvHT=!S.params.caAvHT;save();render();toast('Avoirs lus en '+(S.params.caAvHT?'HT':'TTC'))}else if(d.camk){CAM=d.camk;render();document.getElementById('caDet')?.scrollIntoView({behavior:'smooth'})}else if(d.camdel)ask('Retirer l\'import EBP de '+nomMois(d.camdel)+' '+d.camdel.slice(0,4)+' ? Le mois repassera en calcul provisoire.',()=>{delete S.cam[d.camdel];save();render()});
   else if(t.id==='caPaste'||t.id==='caPasteAv'){const av=t.id==='caPasteAv';open(`<h3>Coller la liste des ${av?'avoirs':'factures'}</h3><p class="mut">Dans EBP ou Excel, sélectionnez les lignes avec les colonnes N° document, Date, Nom du client et Total Net HT ou Net à payer (avec la ligne de titres), copiez puis collez ici.</p><textarea id="caTxt"></textarea>
